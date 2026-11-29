@@ -6,11 +6,21 @@ paths: ["vps_backend/**"]
 
 ## Endpoints de control_api.py (Flask)
 
-⚠️ **Los tres exigen la cabecera `X-API-Key`**, comparada con `CONTROL_API_TOKEN` del `.env` del VPS. Sin token configurado en el servidor, todo devuelve 401 — falla cerrado a propósito.
+⚠️ **Todos exigen la cabecera `X-API-Key`**, comparada con `CONTROL_API_TOKEN` del `.env` del VPS. Sin token configurado en el servidor, todo devuelve 401 — falla cerrado a propósito.
 
 - `POST /set_mode` — body `{"mode": "FIXED"|"AI"}` → escribe `current_mode.json`
 - `GET /get_mode` — devuelve el modo actual
 - `GET /call_log` — últimas 50 llamadas atendidas por el servidor, ordenadas por `timestamp_inicio` desc. Las escribe `manolo_ari.py` en `<BRIDGE_DIR>/call_log.json`; las consume `CallHistoryScreen` vía `BackendSyncService.getCallLog()`
+- `GET /blacklist` — lista negra externa: `estado` del scraper (`ok`, `pausado`, `web_cambiada`, `sin_datos`, `error_red`) y los números activos, sin los de "nunca bloquear". Siempre trae la última lista buena
+- `POST /blacklist/propios` — body `{"numero", "origen": "pasar_y_bloquear"}`; 400 si no vale, 409 si está en "nunca bloquear"
+
+## Lista negra externa (`listas_externas.py`)
+
+- `manolo-listas.timer` a las 04:30 (+30 min al azar). Robots, `/ultimos-comentarios`, `/top-spam` y hasta 30 fichas de TelefonoSpam, con 10 s de pausa y sin reintentos. Ante 403, 429 o CAPTCHA: pausa de 7 días y email
+- ⚠️ Las páginas normales de TelefonoSpam ya cargan `/cdn-cgi/challenge-platform/scripts/jsd/`: "challenge" a secas no es un bloqueo
+- Datos en `<BRIDGE_DIR>/listas.db` (SQLite, WAL) y `listas_state.json`; teléfonos personales en `nunca_bloquear.local.txt`. Ninguno se versiona
+- Umbrales en el `.env`: `LISTAS_MIN_DENUNCIAS` (10), `LISTAS_MAX_DIAS` (30), `LISTAS_MAX_FIABLE` (0.10), `LISTAS_CADUCIDAD_DIAS` (60)
+- El healthcheck solo avisa de `sin_datos` (3 días sin una ejecución buena); `pausado` y `web_cambiada` los avisa el propio scraper
 
 ## Cómo se expone `control_api.py`
 
