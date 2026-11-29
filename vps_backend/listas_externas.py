@@ -397,6 +397,18 @@ def fichas_pendientes(conn, candidatos, ahora, maximo=MAX_FICHAS):
     return pendientes[:maximo]
 
 
+def aplicar_nunca(conn, nunca):
+    """Lo que está en "nunca bloquear" sale de la lista, venga de la fuente que venga,
+    aunque ya estuviera activo. Devuelve cuántos ha descartado."""
+    if not nunca:
+        return 0
+    marcas = ', '.join('?' * len(nunca))
+    cur = conn.execute(
+        f"UPDATE numeros_externos SET estado = 'descartado', motivo = 'nunca bloquear' "
+        f"WHERE estado IN ('activo', 'candidato') AND numero IN ({marcas})", sorted(nunca))
+    return cur.rowcount
+
+
 # ── Fuentes propias ──────────────────────────────────────────────
 def load_call_log(ruta=None):
     try:
@@ -491,11 +503,14 @@ def estado_publico(state, ahora):
     }
 
 
-def lista_activa(conn):
-    """Los activos, uno por número aunque venga de varias fuentes."""
+def lista_activa(conn, nunca=frozenset()):
+    """Los activos, uno por número aunque venga de varias fuentes. Sin los de
+    "nunca bloquear", aunque la ejecución que los descarta aún no haya corrido."""
     numeros = {}
     for r in conn.execute("SELECT * FROM numeros_externos WHERE estado = 'activo' "
                           "ORDER BY numero, fuente"):
+        if r['numero'] in nunca:
+            continue
         n = numeros.setdefault(r['numero'], {'numero': r['numero'], 'fuentes': [],
                                              'denuncias': None, 'tipo': None,
                                              'ultima_vez_visto': None})
@@ -512,7 +527,7 @@ def respuesta_blacklist(ahora=None, db_path=None, state_path=None):
     ahora = ahora or ahora_utc()
     conn = conectar(db_path)
     try:
-        numeros = lista_activa(conn)
+        numeros = lista_activa(conn, cargar_nunca())
     finally:
         conn.close()
     return {**estado_publico(load_state(state_path), ahora),
@@ -625,6 +640,9 @@ def main(ahora=None, cliente=None, enviar=None, db_path=None, state_path=None, c
     nunca = cargar_nunca()
     conn = conectar(db_path)
     try:
+        descartados = aplicar_nunca(conn, nunca)
+        if descartados:
+            log(f'descartados por "nunca bloquear": {descartados}')
         n = guardar_atendidas(conn, load_call_log() if call_log is None else call_log, ahora, nunca)
         conn.commit()
         log(f'atendidas por un personaje en {ATENDIDA_MIN_DIAS}+ días: {n}')

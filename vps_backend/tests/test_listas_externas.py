@@ -381,6 +381,55 @@ class Propias(ConBase):
         self.correr(self.web_normal(), AHORA + timedelta(days=60), call_log=log)
         self.assertEqual(self.estado('612345678', le.FUENTE_ATENDIDA), 'caducado')
 
+    def poner_en_nunca(self, *numeros):
+        ruta = os.path.join(self.tmp.name, 'nunca_bloquear.local.txt')
+        with open(ruta, 'w') as f:
+            f.write(''.join(f'{n}   # Pixel de pruebas\n' for n in numeros))
+        p = patch.object(le, 'NUNCA_PATHS', (ruta,))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_activo_que_entra_en_nunca_bloquear_sale_en_la_siguiente_ejecucion(self):
+        log = [self.llamada('600000266', 1), self.llamada('600000266', 2)]
+        self.correr(self.web_normal(), call_log=log)
+        le.anadir_propio(self.conn, '699000001', 'pasar_y_bloquear', AHORA, nunca=set())
+        self.assertEqual(self.estado('600000266', le.FUENTE_ATENDIDA), 'activo')
+        self.assertEqual(self.estado('600000565'), 'activo')
+
+        self.poner_en_nunca('+34 600 00 02 66', '600000565', '699000001')
+        self.correr(self.web_normal(), AHORA + timedelta(days=1), call_log=log)
+        for numero, fuente in (('600000266', le.FUENTE_ATENDIDA), ('600000565', le.FUENTE_WEB),
+                               ('699000001', le.FUENTE_PROPIA)):
+            f = le.fila(self.conn, numero, fuente)
+            self.assertEqual((f['estado'], f['motivo']), ('descartado', 'nunca bloquear'), fuente)
+        self.assertEqual(le.respuesta_blacklist(AHORA + timedelta(days=1), self.db, self.state)['numeros'], [])
+
+    def test_get_blacklist_lo_quita_ya_sin_esperar_a_la_ejecucion(self):
+        log = [self.llamada('600000266', 1), self.llamada('600000266', 2)]
+        self.correr(self.web_normal(), call_log=log)
+        self.poner_en_nunca('600000266')
+        numeros = le.respuesta_blacklist(AHORA, self.db, self.state)['numeros']
+        self.assertNotIn('600000266', [n['numero'] for n in numeros])
+        self.assertIn('600000565', [n['numero'] for n in numeros])
+
+    def test_tambien_durante_la_pausa(self):
+        log = [self.llamada('600000266', 1), self.llamada('600000266', 2)]
+        self.correr(self.web_normal(), call_log=log)
+        le.save_state({'ultimo_resultado': 'pausado', 'pausado_hasta': '2026-12-06'}, self.state)
+        self.poner_en_nunca('600000266')
+        self.assertEqual(self.correr(self.web_normal(), AHORA + timedelta(days=1), call_log=log), 0)
+        numeros = le.respuesta_blacklist(AHORA + timedelta(days=1), self.db, self.state)['numeros']
+        self.assertNotIn('600000266', [n['numero'] for n in numeros])
+
+    def test_si_sale_de_nunca_bloquear_puede_volver(self):
+        log = [self.llamada('600000266', 1), self.llamada('600000266', 2)]
+        self.poner_en_nunca('600000266')
+        self.correr(self.web_normal(), call_log=log)
+        self.assertIsNone(self.estado('600000266', le.FUENTE_ATENDIDA))
+        self.poner_en_nunca()
+        self.correr(self.web_normal(), AHORA + timedelta(hours=1), call_log=log)
+        self.assertEqual(self.estado('600000266', le.FUENTE_ATENDIDA), 'activo')
+
     def test_propio_valida(self):
         with self.assertRaises(ValueError):
             le.anadir_propio(self.conn, '612345678', 'otro', AHORA, nunca=set())
