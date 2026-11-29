@@ -4,6 +4,8 @@ import os
 import hmac
 from functools import wraps
 
+import listas_externas   # solo librería estándar: lista negra externa (GET /blacklist)
+
 app = Flask(__name__)
 STATE_FILE = 'current_mode.json'
 CALL_LOG_FILE = '/root/ai_bridge/call_log.json'   # absoluta: la escribe manolo_ari.py
@@ -99,6 +101,35 @@ def borrar_call_log():
         return jsonify({'status': 'error', 'message': str(e)}), 500
     print(f"🗑️  call_log borrado ({borradas} registros)")
     return jsonify({'status': 'success', 'borradas': borradas}), 200
+
+
+@app.route('/blacklist', methods=['GET'])
+@requiere_token
+def blacklist():
+    """Estado del scraper y la última lista buena (spec lista-negra-externa, sección 7)."""
+    try:
+        return jsonify(listas_externas.respuesta_blacklist()), 200
+    except Exception as e:
+        print(f"❌ Error leyendo la lista externa: {e}")
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+@app.route('/blacklist/propios', methods=['POST'])
+@requiere_token
+def blacklist_propios():
+    data = request.get_json(silent=True) or {}
+    try:
+        conn = listas_externas.conectar()
+        try:
+            numero = listas_externas.anadir_propio(conn, data.get('numero'), data.get('origen'))
+        finally:
+            conn.close()
+    except listas_externas.EnNuncaBloquear as e:
+        return jsonify({'status': 'error', 'message': f'{e} está en "nunca bloquear"'}), 409
+    except ValueError as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 400
+    print(f"🚫 Añadido a la lista propia: {numero}")
+    return jsonify({'status': 'success', 'numero': numero}), 200
 
 
 if __name__ == '__main__':
