@@ -1,0 +1,27 @@
+# Números que nunca entran en la lista negra externa, vengan de donde vengan.
+# Uno por línea; lo que va tras '#' es comentario. Se comparan los últimos 9 dígitos.
+# Los teléfonos personales van en /root/ai_bridge/nunca_bloquear.local.txt (sin versionar).
+
+# Emergencias
+112
+091   # Policía Nacional
+092   # Policía Local
+062   # Guardia Civil
+080   # Bomberos
+085   # Bomberos (algunas comunidades)
+061   # Urgencias sanitarias
+
+# Atención que no puede fallar
+016      # Violencia de género (no deja rastro en la factura)
+024      # Atención a la conducta suicida
+017      # INCIBE, ayuda en ciberseguridad
+116111   # Infancia y adolescencia
+116000   # Menores desaparecidos
+
+# Administración
+060   # Administración General del Estado
+010   # Atención municipal
+012   # Atención ciudadana autonómica
+
+# El destino del desvío de los modos 2 y 3 (Zadarma): bloquearlo los rompe
+919933065

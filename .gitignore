@@ -49,3 +49,12 @@ android/app/debug.keystore
 
 # notas de despliegue: llevan la IP del VPS, nunca al repo
 DEPLOY-*.md
+
+# Datos que genera la lista negra externa en el VPS: nunca al repo
+nunca_bloquear.local.txt
+listas.db
+listas.db-wal
+listas.db-shm
+listas_state.json
+listas_state.json.tmp
+__pycache__/
