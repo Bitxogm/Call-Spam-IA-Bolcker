@@ -1,0 +1,11 @@
+[Unit]
+Description=Lista negra externa (TelefonoSpam) una vez al día
+
+[Timer]
+OnCalendar=*-*-* 04:30:00
+RandomizedDelaySec=30min
+# Si el VPS estaba apagado a la hora, lo lanza al arrancar
+Persistent=true
+
+[Install]
+WantedBy=timers.target

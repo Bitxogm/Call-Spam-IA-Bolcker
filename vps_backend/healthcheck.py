@@ -21,6 +21,7 @@ from email.message import EmailMessage
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import manolo_ari  # noqa: E402  (importarlo no arranca el servidor ARI)
+import listas_externas  # noqa: E402
 
 STATE_PATH = '/root/ai_bridge/healthcheck_state.json'
 SAMPLE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'healthcheck_sample.wav')
@@ -166,6 +167,17 @@ def check_elevenlabs_creditos(estado):
     return check
 
 
+async def check_lista_externa():
+    """Solo 'sin_datos': si el timer no corre, el scraper no puede avisar de sí mismo.
+    'pausado' y 'web_cambiada' ya los avisa el propio scraper."""
+    publico = listas_externas.estado_publico(listas_externas.load_state(),
+                                             datetime.now(timezone.utc))
+    if publico['estado'] == 'sin_datos':
+        ultima = publico['ultima_ejecucion_ok']
+        raise RuntimeError(f'sin una ejecución buena desde {ultima}' if ultima
+                           else 'nunca ha terminado bien (¿está activo manolo-listas.timer?)')
+
+
 def construir_checks():
     checks = {
         'TTS': check_tts,
@@ -189,6 +201,7 @@ def construir_checks():
         checks['ElevenLabs'] = check_elevenlabs_cuenta(estado_el)
         checks['ElevenLabs: saldo bajo'] = check_elevenlabs_saldo(estado_el)
         checks['ElevenLabs: sin créditos'] = check_elevenlabs_creditos(estado_el)
+    checks['Lista externa'] = check_lista_externa
     checks.update({f'servicio {s}': check_service(s) for s in SERVICES})
     return checks
 

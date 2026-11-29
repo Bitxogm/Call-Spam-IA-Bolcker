@@ -95,8 +95,23 @@ class Comprobaciones(unittest.IsolatedAsyncioTestCase):
         with patch.object(m, 'TTS_PROVIDER', 'edge'), patch.object(m, 'PERSONAJE', 'manolo'):
             self.assertEqual(set(hc.construir_checks()), {
                 'TTS', 'Groq', 'Deepgram', 'servicio asterisk',
-                'servicio manolo_ari', 'servicio asterisk-control-api',
+                'servicio manolo_ari', 'servicio asterisk-control-api', 'Lista externa',
             })
+
+    async def test_lista_externa_solo_falla_sin_datos(self):
+        casos = {
+            # sin ejecuciones: sin_datos → falla
+            'nunca': ({}, 'nunca ha terminado bien'),
+            # pausado: lo avisa el scraper, el healthcheck no repite el email
+            'pausado': ({'pausado_hasta': '2999-01-01', 'ultimo_resultado': 'pausado'}, None),
+        }
+        for nombre, (estado, error) in casos.items():
+            with self.subTest(nombre), patch.object(hc.listas_externas, 'load_state', return_value=estado):
+                resultado = await hc.run_checks({'Lista externa': hc.check_lista_externa})
+            if error:
+                self.assertIn(error, resultado['Lista externa'])
+            else:
+                self.assertIsNone(resultado['Lista externa'])
 
     def test_con_paquita_y_patxi_se_prueban_sus_voces_de_reserva(self):
         with patch.object(m, 'TTS_PROVIDER', 'edge'), patch.object(m, 'PERSONAJE', 'aleatorio'):
