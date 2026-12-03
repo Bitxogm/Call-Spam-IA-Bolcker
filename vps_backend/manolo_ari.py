@@ -33,6 +33,8 @@ load_dotenv('/root/ai_bridge/.env')
 
 from groq import AsyncGroq
 
+import conversaciones  # noqa: E402  (después del .env: lee CONVERSACIONES_DIAS)
+
 # ── Configuración ──────────────────────────────────────────────
 ARI_HOST = '127.0.0.1'
 ARI_PORT = 8088
@@ -382,6 +384,11 @@ class CallState:
         self.tts_task = None
         self.transport = None            # DatagramTransport para enviar RTP de vuelta
 
+        # Lo que oyó y dijo quien llamó (docs/specs/conversaciones.md). Se guarda al colgar.
+        self.turnos = []
+        self.inicio = time.monotonic()
+        self.turno_sonando = None        # la frase del personaje que está sonando ahora
+
         self.ssrc_out = random.randint(0, 0xFFFFFFFF)
         self.seq_out = random.randint(0, 0xFFFF)
         self.timestamp_out = random.randint(0, 0xFFFFFFFF)
@@ -573,6 +580,43 @@ async def get_manolo_response(chat_history, text, personaje='manolo'):
     chat_history.append(respuesta)
     ari_log(f'{PERSONAJES[personaje]["nombre"]} (Groq): {respuesta}')
     return respuesta
+
+
+# ── Conversación de la llamada ──────────────────────────────────
+def anotar(state, quien, tipo, texto):
+    """Un turno de la conversación. Las frases del personaje llevan 'interrumpido'."""
+    turno = {
+        'quien': quien,
+        'tipo': tipo,
+        'texto': texto,
+        'hora': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        'segundo': int(time.monotonic() - state.inicio),
+    }
+    if quien not in ('llamante', 'sistema'):
+        turno['interrumpido'] = False
+    state.turnos.append(turno)
+    return turno
+
+
+def documento_conversacion(state, entry):
+    """Lo que se guarda en conversaciones/<id>.json, con los datos del call log."""
+    return {
+        'id': entry['id'],
+        'numero': entry.get('numero'),
+        'modo': entry.get('modo'),
+        'personaje': entry.get('personaje'),
+        'inicio': entry.get('timestamp_inicio'),
+        'fin': entry.get('timestamp_fin'),
+        'duracion_segundos': entry.get('duracion_segundos', 0),
+        'plan_b': entry.get('plan_b'),
+        'turnos': state.turnos,
+    }
+
+
+def guardar_conversacion(doc):
+    """En un hilo aparte (asyncio.to_thread): no toca el bucle que mueve el audio."""
+    conversaciones.guardar(doc)
+    return conversaciones.purgar()
 
 
 # ── TTS: Cartesia -> Edge (TTS_VOICE) -> mensaje fijo ─────────────
@@ -865,11 +909,15 @@ def registrar_salto(state, pieza, error):
     state.saltos.add(pieza)
     ari_log(f'FALLBACK: {pieza} falló ({error}) → Edge ({voz_edge(state.personaje)})')
     marcar_plan_b(state.channel_id, pieza)
+    anotar(state, 'sistema', 'voz_reserva', f'Voz de reserva ({pieza} falló)')
 
 
-async def play_response(state, texto):
+async def play_response(state, texto, tipo='respuesta'):
+    """Sintetiza y envía la frase. Se anota en la conversación al empezar a sonar:
+    si la síntesis falla, no se oyó; si se cancela mientras suena, va 'interrumpido'."""
     state.tts_start_time = time.time()
     state.barge_in_frames = 0
+    turno = None
     try:
         try:
             # Si la voz premium ya falló en esta llamada, el resto va directo a Edge:
@@ -887,6 +935,7 @@ async def play_response(state, texto):
             activar_plan_b(state, 'TTS', e)
             return
 
+        turno = state.turno_sonando = anotar(state, state.personaje, tipo, texto)
         frame_size = FRAME_SAMPLES  # 160 bytes mulaw = 160 muestras (1 byte/muestra)
         for i in range(0, len(mulaw_bytes), frame_size):
             chunk = mulaw_bytes[i:i + frame_size]
@@ -898,7 +947,12 @@ async def play_response(state, texto):
 
     except asyncio.CancelledError:
         ari_log('TTS cancelado (barge-in)')
+        if turno is not None:
+            turno['interrumpido'] = True
         raise
+    finally:
+        if state.turno_sonando is turno:
+            state.turno_sonando = None
 
 
 # ── Turno de conversación ───────────────────────────────────────
@@ -913,6 +967,7 @@ async def handle_turn_complete(state):
 
     state.turno += 1
     if state.turno > MAX_TURNOS:
+        anotar(state, 'llamante', 'no_transcrito', '(fin de la conversación)')
         await despedida_y_cierre(state)
         return
 
@@ -922,10 +977,18 @@ async def handle_turn_complete(state):
         # Un error real no es silencio: lleva su propio contador
         state.errores_stt_consecutivos += 1
         ari_log(f'STT Deepgram falló ({state.errores_stt_consecutivos}/{MAX_ERRORES_STT}): {e}')
+        anotar(state, 'llamante', 'no_transcrito', '(no se pudo transcribir)')
         if state.errores_stt_consecutivos >= MAX_ERRORES_STT:
             activar_plan_b(state, 'Deepgram', e)
         return
     state.errores_stt_consecutivos = 0
+
+    # Al log también, para diagnosticar (journald limitado a 30 días, como las conversaciones)
+    ari_log(f'STT Deepgram: {texto or "(silencio)"}')
+    if texto:
+        anotar(state, 'llamante', 'voz', texto)
+    else:
+        anotar(state, 'llamante', 'silencio', '(silencio)')
 
     if state.plan_b:
         return
@@ -943,14 +1006,16 @@ async def handle_turn_complete(state):
 
     if state.tts_task and not state.tts_task.done():
         state.tts_task.cancel()
-    state.tts_task = asyncio.create_task(play_response(state, respuesta))
+    tipo = 'emergencia' if respuesta == FRASE_EMERGENCIA else 'respuesta'
+    state.tts_task = asyncio.create_task(play_response(state, respuesta, tipo=tipo))
 
 
 async def despedida_y_cierre(state):
     despedida = PERSONAJES[state.personaje]['despedida']
+    ari_log(f'{PERSONAJES[state.personaje]["nombre"]} (despedida): {despedida}')
     if state.tts_task and not state.tts_task.done():
         state.tts_task.cancel()
-    state.tts_task = asyncio.create_task(play_response(state, despedida))
+    state.tts_task = asyncio.create_task(play_response(state, despedida, tipo='despedida'))
     await asyncio.sleep(4)
     if state.plan_b:
         return  # run_fixed ya cuelga al terminar el mensaje fijo
@@ -1065,6 +1130,7 @@ def activar_plan_b(state, pieza, error):
     state.plan_b = True
     ari_log(f'FALLBACK: {pieza} falló ({error}) → mensaje fijo y colgar')
     marcar_plan_b(state.channel_id, pieza)
+    anotar(state, 'sistema', 'mensaje_fijo', f'Mensaje fijo y colgar ({pieza} falló)')
     if (state.tts_task and not state.tts_task.done()
             and state.tts_task is not asyncio.current_task()):
         state.tts_task.cancel()
@@ -1148,7 +1214,8 @@ async def on_stasis_start(event):
     # Su propio StasisStart (rama de arriba) lo añadirá al bridge cuando llegue
 
     saludo = PERSONAJES[call_state.personaje]['saludo']
-    call_state.tts_task = asyncio.create_task(play_response(call_state, saludo))
+    ari_log(f'{PERSONAJES[call_state.personaje]["nombre"]} (saludo): {saludo}')
+    call_state.tts_task = asyncio.create_task(play_response(call_state, saludo, tipo='saludo'))
 
 
 async def on_stasis_end(event):
@@ -1157,9 +1224,15 @@ async def on_stasis_end(event):
     if call_state and channel_id == call_state.channel_id:
         ari_log(f'Llamada terminada: {channel_id}')
 
+        # Colgó a media frase: lo que oyó quedó cortado
+        if call_state.tts_task and not call_state.tts_task.done() and call_state.turno_sonando:
+            call_state.turno_sonando['interrumpido'] = True
+
         log = load_call_log()
+        terminada = None
         for entry in log:
             if entry.get('id') == channel_id and entry.get('estado') == 'activa':
+                terminada = entry
                 fin = datetime.now(timezone.utc)
                 try:
                     inicio = datetime.fromisoformat(entry['timestamp_inicio'])
@@ -1175,11 +1248,23 @@ async def on_stasis_end(event):
                 break
         save_call_log(log)
 
+        estado_llamada = call_state
         if call_state.tts_task and not call_state.tts_task.done():
             call_state.tts_task.cancel()
         if call_state.bridge_id:
             await ari.destroy_bridge(call_state.bridge_id)
         call_state = None
+
+        # Solo el Modo 3 tiene conversación. Al final y en un hilo: no retrasa el
+        # cierre de la llamada ni bloquea el bucle de eventos.
+        if terminada and terminada.get('modo') == 'AI':
+            try:
+                doc = documento_conversacion(estado_llamada, terminada)
+                purgadas = await asyncio.to_thread(guardar_conversacion, doc)
+                ari_log(f'Conversación guardada: {channel_id} ({len(doc["turnos"])} turnos)'
+                        + (f', {purgadas} caducadas borradas' if purgadas else ''))
+            except Exception as e:
+                ari_log(f'No se pudo guardar la conversación de {channel_id}: {e}')
 
 
 EVENT_HANDLERS = {
@@ -1217,6 +1302,12 @@ async def run_ari_events():
 
 
 async def main():
+    try:
+        purgadas = conversaciones.purgar()
+        if purgadas:
+            ari_log(f'Conversaciones caducadas borradas al arrancar: {purgadas}')
+    except Exception as e:
+        ari_log(f'No se pudieron purgar las conversaciones: {e}')
     udp_transport = await run_udp_server()
     try:
         await run_ari_events()

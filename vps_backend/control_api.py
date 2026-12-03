@@ -5,6 +5,7 @@ import hmac
 from functools import wraps
 
 import listas_externas   # solo librería estándar: lista negra externa (GET /blacklist)
+import conversaciones    # solo librería estándar: conversación de cada llamada del Modo 3
 
 app = Flask(__name__)
 STATE_FILE = 'current_mode.json'
@@ -90,17 +91,44 @@ def call_log():
     return jsonify(registros[:50]), 200
 
 
+@app.route('/call_log/<id_llamada>/conversacion', methods=['GET'])
+@requiere_token
+def conversacion(id_llamada):
+    """Lo que oyó y dijo quien llamó (spec conversaciones, sección 4)."""
+    if not conversaciones.id_valido(id_llamada):
+        return jsonify({'status': 'error', 'message': 'id no válido'}), 400
+    registro = next((r for r in load_call_log() if r.get('id') == id_llamada), None)
+    doc = conversaciones.cargar(id_llamada)
+    if doc is not None:
+        if conversaciones.caducada(doc):
+            return jsonify({'motivo': 'caducada'}), 404
+        return jsonify(doc), 200
+    if registro and registro.get('modo') == 'FIXED':
+        return jsonify({
+            'id': id_llamada, 'numero': registro.get('numero'), 'modo': 'FIXED',
+            'personaje': None, 'inicio': registro.get('timestamp_inicio'),
+            'fin': registro.get('timestamp_fin'),
+            'duracion_segundos': registro.get('duracion_segundos', 0),
+            'plan_b': registro.get('plan_b'), 'turnos': [],
+        }), 200
+    if registro and registro.get('estado') == 'activa':
+        return jsonify({'motivo': 'en_curso'}), 404
+    return jsonify({'motivo': 'sin_conversacion'}), 404
+
+
 @app.route('/call_log', methods=['DELETE'])
 @requiere_token
 def borrar_call_log():
     borradas = len(load_call_log())
     try:
         save_call_log([])
+        conversaciones_borradas = conversaciones.borrar_todas()
     except Exception as e:
         print(f"❌ Error borrando call_log: {e}")
         return jsonify({'status': 'error', 'message': str(e)}), 500
-    print(f"🗑️  call_log borrado ({borradas} registros)")
-    return jsonify({'status': 'success', 'borradas': borradas}), 200
+    print(f"🗑️  call_log borrado ({borradas} registros, {conversaciones_borradas} conversaciones)")
+    return jsonify({'status': 'success', 'borradas': borradas,
+                    'conversaciones_borradas': conversaciones_borradas}), 200
 
 
 @app.route('/blacklist', methods=['GET'])

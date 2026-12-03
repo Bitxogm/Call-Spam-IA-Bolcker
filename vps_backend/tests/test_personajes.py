@@ -139,7 +139,7 @@ class EnLaLlamada(unittest.IsolatedAsyncioTestCase):
         self.ruta = os.path.join(self.tmp.name, 'call_log.json')
         self.dichos = []
 
-        async def decir(state, texto):
+        async def decir(state, texto, **_):
             self.dichos.append(texto)
 
         for p in (
