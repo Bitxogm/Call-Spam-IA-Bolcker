@@ -75,5 +75,67 @@ class LogDeDeepgram(Base):
         self.assertEqual([l for l in self.logs if l.startswith('STT Deepgram')], ['STT Deepgram: Hola'])
 
 
+class DespedidaUnica(Base):
+    async def test_suena_una_vez_aunque_se_pida_dos(self):
+        with patch.object(m, 'play_response', AsyncMock()) as decir:
+            await asyncio.gather(m.despedida_y_cierre(self.state), m.despedida_y_cierre(self.state))
+            await self.esperar_tareas()
+        decir.assert_awaited_once()
+        self.hangup.assert_awaited_once()
+
+    async def test_hablar_encima_no_la_corta_ni_la_repite(self):
+        sonando = asyncio.Event()
+
+        async def despedida_lenta(state, texto, tipo='respuesta'):
+            sonando.set()
+            await asyncio.sleep(0.2)
+
+        self.state.tts_start_time = time.time() - 5      # pasado el periodo de gracia
+        with patch.object(m, 'play_response', despedida_lenta):
+            cierre = asyncio.create_task(m.despedida_y_cierre(self.state))
+            await sonando.wait()
+            tarea = self.state.tts_task
+            with patch.object(m, 'handle_turn_complete', AsyncMock()) as turno:
+                self.recibir(RUIDO, 100)                  # 2 s hablando encima
+                self.recibir(SILENCIO, 40)
+                await asyncio.sleep(0)
+            await cierre
+        self.assertFalse(tarea.cancelled())
+        turno.assert_not_awaited()
+        self.assertFalse(any('Barge-in' in l for l in self.logs))
+        self.hangup.assert_awaited_once_with('canal-1')
+
+    async def test_un_turno_que_llega_despidiendose_se_ignora(self):
+        self.state.despidiendo = True
+        self.state.pcm_buffer = bytearray(b'\x00\x01' * 800)
+        with patch.object(m, 'deepgram_stt', AsyncMock()) as stt, \
+             patch.object(m, 'despedida_y_cierre', AsyncMock()) as despedida:
+            await m.handle_turn_complete(self.state)
+        stt.assert_not_awaited()
+        despedida.assert_not_awaited()
+
+    async def test_cuelga_al_terminar_la_frase_no_a_los_4_s(self):
+        orden = []
+
+        async def despedida(state, texto, tipo='respuesta'):
+            await asyncio.sleep(0.05)
+            orden.append('despedida terminada')
+
+        self.hangup.side_effect = lambda _id: orden.append('colgar')
+        with patch.object(m, 'play_response', despedida):
+            await m.despedida_y_cierre(self.state)
+        self.assertEqual(orden, ['despedida terminada', 'colgar'])
+
+    async def test_si_se_atasca_cuelga_igual_pasado_el_tope(self):
+        async def atascada(state, texto, tipo='respuesta'):
+            await asyncio.sleep(60)
+
+        with patch.object(m, 'play_response', atascada), \
+             patch.object(m, 'MAX_SEGUNDOS_DESPEDIDA', 0.05):
+            await m.despedida_y_cierre(self.state)
+        self.hangup.assert_awaited_once()
+        self.state.tts_task.cancel()
+
+
 if __name__ == '__main__':
     unittest.main()

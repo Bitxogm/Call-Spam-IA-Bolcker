@@ -60,6 +60,7 @@ VAD_ENERGY_THRESHOLD = 1500     # RMS sobre PCM16
 SILENCE_MS_TO_CLOSE_TURN = 600  # silencio tras voz real -> fin de turno
 MAX_TURNOS = 8
 MAX_SILENCIO = 2
+MAX_SEGUNDOS_DESPEDIDA = 15     # espera a que termine de sonar antes de colgar
 
 CALL_LOG_PATH = '/root/ai_bridge/call_log.json'
 CALL_LOG_MAX = 50               # rota las más viejas
@@ -388,6 +389,10 @@ class CallState:
         self.turnos = []
         self.inicio = time.monotonic()
         self.turno_sonando = None        # la frase del personaje que está sonando ahora
+
+        # La despedida suena una sola vez
+        self.despidiendo = False
+        self.despedida_task = None
 
         self.ssrc_out = random.randint(0, 0xFFFFFFFF)
         self.seq_out = random.randint(0, 0xFFFF)
@@ -961,7 +966,7 @@ async def handle_turn_complete(state):
     state.has_speech = False
     state.silence_ms = 0
 
-    if not pcm_bytes:
+    if not pcm_bytes or state.despidiendo:
         return
 
     state.turno += 1
@@ -1010,12 +1015,17 @@ async def handle_turn_complete(state):
 
 
 async def despedida_y_cierre(state):
+    """Una sola vez por llamada y sin barge-in: suena entera y cuelga."""
+    if state.despidiendo:
+        return
+    state.despidiendo = True
     despedida = PERSONAJES[state.personaje]['despedida']
     ari_log(f'{PERSONAJES[state.personaje]["nombre"]} (despedida): {despedida}')
     if state.tts_task and not state.tts_task.done():
         state.tts_task.cancel()
     state.tts_task = asyncio.create_task(play_response(state, despedida, tipo='despedida'))
-    await asyncio.sleep(4)
+    # asyncio.wait no lanza si la tarea falla: se cuelga igual, con un tope por si se atasca
+    await asyncio.wait({state.tts_task}, timeout=MAX_SEGUNDOS_DESPEDIDA)
     if state.plan_b:
         return  # run_fixed ya cuelga al terminar el mensaje fijo
     await ari.hangup(state.channel_id)
@@ -1030,8 +1040,8 @@ class RTPProtocol(asyncio.DatagramProtocol):
 
     def datagram_received(self, data, addr):
         global call_state
-        if call_state is None or call_state.plan_b:
-            return
+        if call_state is None or call_state.plan_b or call_state.despidiendo:
+            return   # despidiéndose ya no se escucha: ni barge-in ni turnos nuevos
 
         if call_state.remote_addr is None:
             call_state.remote_addr = addr
