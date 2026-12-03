@@ -44,6 +44,41 @@ export interface ServerCallRecord {
   personaje?: string | null;
 }
 
+/** Un turno de la conversación (docs/specs/conversaciones.md, sección 2). */
+export interface TurnoConversacion {
+  /** 'llamante', 'sistema' o la clave del personaje ('manolo', 'paquita', 'patxi') */
+  quien: string;
+  tipo: 'saludo' | 'voz' | 'silencio' | 'no_transcrito' | 'respuesta' | 'emergencia'
+    | 'despedida' | 'voz_reserva' | 'mensaje_fijo';
+  texto: string;
+  hora: string;
+  segundo: number;
+  /** Solo en las frases del personaje: se cortó mientras sonaba */
+  interrumpido?: boolean;
+}
+
+export interface Conversacion {
+  id: string;
+  numero: string | null;
+  modo: 'FIXED' | 'AI' | null;
+  personaje: string | null;
+  inicio: string | null;
+  fin: string | null;
+  duracion_segundos: number;
+  plan_b: string | null;
+  turnos: TurnoConversacion[];
+}
+
+export type MotivoSinConversacion =
+  | 'sin_red' | 'token' | 'en_curso' | 'sin_conversacion' | 'caducada' | 'error';
+
+/** Sin degradación silenciosa: la pantalla tiene que poder decir por qué no hay nada. */
+export type ResultadoConversacion =
+  | { ok: true; datos: Conversacion }
+  | { ok: false; motivo: MotivoSinConversacion; detalle?: string };
+
+const MOTIVOS_DEL_SERVIDOR: MotivoSinConversacion[] = ['en_curso', 'sin_conversacion', 'caducada'];
+
 class BackendSyncService {
   /**
    * Sincroniza el modo activo con el servidor Asterisk
@@ -118,6 +153,43 @@ class BackendSyncService {
         ? 'sin respuesta en 5 s'
         : String(error?.message ?? error);
       return [];
+    }
+  };
+
+  /** La conversación de una llamada del servidor (GET /call_log/<id>/conversacion). */
+  getConversacion = async (id: string): Promise<ResultadoConversacion> => {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+      const response = await fetch(
+        `${BASE_URL}/call_log/${encodeURIComponent(id)}/conversacion`,
+        { headers: headers(), signal: controller.signal },
+      );
+
+      clearTimeout(timeoutId);
+
+      if (response.status === 401) {
+        avisarSi401(response.status, '/call_log/<id>/conversacion');
+        return { ok: false, motivo: 'token' };
+      }
+      if (response.status === 404) {
+        const cuerpo = await response.json().catch(() => ({}));
+        const motivo = MOTIVOS_DEL_SERVIDOR.find(m => m === cuerpo?.motivo) ?? 'sin_conversacion';
+        return { ok: false, motivo };
+      }
+      if (!response.ok) {
+        return { ok: false, motivo: 'error', detalle: `HTTP ${response.status}` };
+      }
+      const datos = await response.json();
+      if (!datos || !Array.isArray(datos.turnos)) {
+        return { ok: false, motivo: 'error', detalle: 'la respuesta no trae los turnos' };
+      }
+      return { ok: true, datos };
+    } catch (error: any) {
+      // Timeout o sin red: lo normal durante los bloqueos de LaLiga
+      console.error('❌ Error obteniendo la conversación:', error?.name ?? error);
+      return { ok: false, motivo: 'sin_red', detalle: error?.name === 'AbortError' ? 'sin respuesta en 5 s' : undefined };
     }
   };
 

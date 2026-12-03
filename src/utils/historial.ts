@@ -15,6 +15,14 @@ export type HistoryRow = SpamCallRecord & {
   duracion?: number;
   /** Instante real, para ordenar. `timestamp` es solo para mostrar. */
   epoch: number;
+  /** Solo en las del servidor: lo que hace falta para abrir su conversación */
+  servidor?: {
+    id: string;
+    modo: 'FIXED' | 'AI' | null;
+    personaje: string | null;
+    plan_b: string | null;
+    duracion: number;
+  };
 };
 
 /**
@@ -45,17 +53,24 @@ export const formatearLocal = (d: Date): string => {
 const VOCES_DE_RESERVA = ['Cartesia', 'ElevenLabs'];
 
 /** 'paquita' → 'Paquita'. Los registros anteriores al 25/10/2026 no traen personaje: Manolo. */
-const nombrePersonaje = (personaje?: string | null): string =>
+export const nombrePersonaje = (personaje?: string | null): string =>
   personaje ? personaje.charAt(0).toUpperCase() + personaje.slice(1) : 'Manolo';
+
+/** plan_b acumula los saltos: "Cartesia", "ElevenLabs → TTS", "Deepgram"... */
+export const describirPlanB = (planB?: string | null): 'mensaje fijo' | 'voz de reserva' | null => {
+  const saltos = planB ? planB.split(' → ') : [];
+  if (saltos.some(p => !VOCES_DE_RESERVA.includes(p))) return 'mensaje fijo';
+  if (saltos.length > 0) return 'voz de reserva';
+  return null;
+};
 
 export const etiquetaServidor = (r: ServerCallRecord): string => {
   if (r.modo === 'FIXED') return 'Manolo (Modo 2)';
   if (r.modo === 'AI') {
     const nombre = nombrePersonaje(r.personaje);
-    // plan_b acumula los saltos: "Cartesia", "ElevenLabs → TTS", "Deepgram"...
-    const saltos = r.plan_b ? r.plan_b.split(' → ') : [];
-    if (saltos.some(p => !VOCES_DE_RESERVA.includes(p))) return `${nombre} (Modo 3 → mensaje fijo)`;
-    if (saltos.length > 0) return `${nombre} (Modo 3 · voz de reserva)`;
+    const planB = describirPlanB(r.plan_b);
+    if (planB === 'mensaje fijo') return `${nombre} (Modo 3 → mensaje fijo)`;
+    if (planB === 'voz de reserva') return `${nombre} (Modo 3 · voz de reserva)`;
     return `${nombre} (Modo 3)`;
   }
   return 'Manolo (Modo 2/3)';
@@ -78,6 +93,13 @@ const filaServidor = (r: ServerCallRecord): HistoryRow => {
     origen: 'servidor' as const,
     duracion: r.duracion_segundos,
     epoch: d.getTime(),
+    servidor: {
+      id: r.id,
+      modo: r.modo ?? null,
+      personaje: r.personaje ?? null,
+      plan_b: r.plan_b ?? null,
+      duracion: r.duracion_segundos,
+    },
   };
 };
 

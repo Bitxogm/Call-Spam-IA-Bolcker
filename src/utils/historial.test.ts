@@ -158,6 +158,20 @@ describe('fusionarHistorial', () => {
     expect(accion({})).toBe('Atendida por Manolo');
   });
 
+  it('guarda lo necesario para abrir la conversación, solo en las del servidor', () => {
+    const filas = fusionarHistorial([localRec()], [servidorRec({ id: '1764670503.42', modo: 'AI',
+      personaje: 'patxi', plan_b: 'ElevenLabs' })]);
+    const servidor = filas.find(f => f.origen === 'servidor')!;
+    expect(servidor.servidor).toEqual({ id: '1764670503.42', modo: 'AI', personaje: 'patxi',
+      plan_b: 'ElevenLabs', duracion: 42 });
+    expect(filas.find(f => f.origen === 'local')!.servidor).toBeUndefined();
+  });
+
+  it('las antiguas sin modo ni personaje llevan null, no undefined', () => {
+    const [fila] = fusionarHistorial([], [servidorRec()]);
+    expect(fila.servidor).toMatchObject({ modo: null, personaje: null, plan_b: null });
+  });
+
   it('una llamada en curso se etiqueta "En curso"', () => {
     const [fila] = fusionarHistorial([], [servidorRec({ estado: 'activa' })]);
     expect(fila.action).toBe('En curso');

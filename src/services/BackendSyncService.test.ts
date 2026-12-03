@@ -75,6 +75,58 @@ describe('getCallLog', () => {
   });
 });
 
+describe('getConversacion', () => {
+  const conversacion = { id: '1764670503.42', modo: 'AI', personaje: 'patxi', turnos: [] };
+
+  it('200: la conversación, pidiendo la ruta con el id y el token', async () => {
+    fetchMock.mockResolvedValue(respuesta(200, conversacion));
+    await expect(backendSyncService.getConversacion('1764670503.42'))
+      .resolves.toEqual({ ok: true, datos: conversacion });
+    const [url, opciones] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/call_log\/1764670503\.42\/conversacion$/);
+    expect(opciones.headers['X-API-Key']).toBe(TOKEN);
+  });
+
+  it('codifica el id en la URL', async () => {
+    fetchMock.mockResolvedValue(respuesta(200, conversacion));
+    await backendSyncService.getConversacion('a/b');
+    expect(fetchMock.mock.calls[0][0]).toContain('/call_log/a%2Fb/conversacion');
+  });
+
+  it('404: el motivo que dice el servidor', async () => {
+    for (const motivo of ['en_curso', 'sin_conversacion', 'caducada']) {
+      fetchMock.mockResolvedValue(respuesta(404, { motivo }));
+      await expect(backendSyncService.getConversacion('x')).resolves.toEqual({ ok: false, motivo });
+    }
+  });
+
+  it('404 con un motivo desconocido: sin_conversacion', async () => {
+    fetchMock.mockResolvedValue(respuesta(404, { motivo: 'otro' }));
+    await expect(backendSyncService.getConversacion('x')).resolves.toEqual({ ok: false, motivo: 'sin_conversacion' });
+  });
+
+  it('401: token', async () => {
+    fetchMock.mockResolvedValue(respuesta(401));
+    await expect(backendSyncService.getConversacion('x')).resolves.toEqual({ ok: false, motivo: 'token' });
+  });
+
+  it('sin red o timeout (bloqueo de LaLiga): sin_red, nunca una lista vacía', async () => {
+    fetchMock.mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    await expect(backendSyncService.getConversacion('x'))
+      .resolves.toEqual({ ok: false, motivo: 'sin_red', detalle: 'sin respuesta en 5 s' });
+    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+    await expect(backendSyncService.getConversacion('x')).resolves.toMatchObject({ ok: false, motivo: 'sin_red' });
+  });
+
+  it('500 o respuesta sin turnos: error con detalle', async () => {
+    fetchMock.mockResolvedValue(respuesta(500));
+    await expect(backendSyncService.getConversacion('x'))
+      .resolves.toEqual({ ok: false, motivo: 'error', detalle: 'HTTP 500' });
+    fetchMock.mockResolvedValue(respuesta(200, { id: 'x' }));
+    await expect(backendSyncService.getConversacion('x')).resolves.toMatchObject({ ok: false, motivo: 'error' });
+  });
+});
+
 describe('clearCallLog', () => {
   it('devuelve true con un 200 y usa el método DELETE', async () => {
     fetchMock.mockResolvedValue(respuesta(200, { status: 'success', borradas: 3 }));

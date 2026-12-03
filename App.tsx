@@ -10,6 +10,7 @@ import WhitelistScreen from './src/screens/WhitelistScreen';
 import LogsScreen from './src/screens/LogsScreen';
 import CallHistoryScreen from './src/screens/CallHistoryScreen';
 import AnswerHangupSettingsScreen from './src/screens/AnswerHangupSettingsScreen'; 
+import ConversacionScreen from './src/screens/ConversacionScreen';
 // Crear el navegador tipo Stack (pantallas apiladas)
 const Stack = createStackNavigator();
 
@@ -22,6 +23,7 @@ type Rutas = {
   Logs: undefined;
   CallHistory: undefined;
   AnswerHangupSettings: undefined;
+  Conversacion: { id: string; numero?: string };
 };
 
 const linking: LinkingOptions<Rutas> = {
@@ -92,6 +94,13 @@ export default function App() {
           name="AnswerHangupSettings"
           component={AnswerHangupSettingsScreen}
           options={{ title: '⚙️ Answer+Hangup' }}
+        />
+
+        {/* Pantalla 8: Conversación de una llamada del servidor */}
+        <Stack.Screen
+          name="Conversacion"
+          component={ConversacionScreen as React.ComponentType<any>}
+          options={{ title: '💬 Conversación' }}
         />
       </Stack.Navigator>
     </NavigationContainer>

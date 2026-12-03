@@ -10,7 +10,7 @@ import {
   Alert,
   Linking,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import CallHistoryService from '../services/CallHistoryService';
 import backendSyncService from '../services/BackendSyncService';
 import { fusionarHistorialSeguro, formatearLocal, HistoryRow } from '../utils/historial';
@@ -18,6 +18,7 @@ import { blacklistService } from '../services/BlacklistService';
 import { databaseService } from '../services/DataBaseService';
 
 const CallHistoryScreen: React.FC = () => {
+  const navigation = useNavigation<any>();
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [totalCalls, setTotalCalls] = useState(0);
@@ -129,7 +130,7 @@ const CallHistoryScreen: React.FC = () => {
   const handleClearHistory = () => {
     Alert.alert(
       '🗑️ Borrar Historial',
-      '¿Estás seguro de que quieres borrar todo el historial de llamadas spam?',
+      '¿Estás seguro de que quieres borrar todo el historial de llamadas spam y las conversaciones guardadas en el servidor?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {
@@ -151,7 +152,7 @@ const CallHistoryScreen: React.FC = () => {
               await loadHistory();
               Alert.alert(
                 '⚠️ Borrado parcial',
-                'Se borró el historial local, pero el servidor no respondió. Las llamadas de los Modos 2/3 siguen ahí.'
+                'Se borró el historial local, pero el servidor no respondió. Las llamadas de los Modos 2/3 y sus conversaciones siguen ahí.'
               );
             } else {
               Alert.alert('❌ Error', 'No se pudo borrar el historial.');
@@ -302,6 +303,17 @@ const CallHistoryScreen: React.FC = () => {
                 >
                   <Text style={styles.blockButtonText}>🚫 Bloquear</Text>
                 </TouchableOpacity>
+                {record.servidor && (
+                  <TouchableOpacity
+                    style={[styles.conversacionButton, styles.rowAction]}
+                    onPress={() => navigation.navigate('Conversacion', {
+                      id: record.servidor!.id,
+                      numero: record.number,
+                    })}
+                  >
+                    <Text style={styles.conversacionButtonText}>💬 Conversación</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           ))
@@ -494,6 +506,19 @@ const styles = StyleSheet.create({
   tellowsButtonText: {
     fontSize: 12,
     color: '#3a5bc7',
+    fontWeight: '600',
+  },
+  conversacionButton: {
+    backgroundColor: '#f0fff4',
+    padding: 8,
+    borderRadius: 6,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#c3e6cb',
+  },
+  conversacionButtonText: {
+    fontSize: 12,
+    color: '#1e7e34',
     fontWeight: '600',
   },
 });
