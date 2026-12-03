@@ -11,6 +11,7 @@ paths: ["vps_backend/**"]
 - `POST /set_mode` — body `{"mode": "FIXED"|"AI"}` → escribe `current_mode.json`
 - `GET /get_mode` — devuelve el modo actual
 - `GET /call_log` — últimas 50 llamadas atendidas por el servidor, ordenadas por `timestamp_inicio` desc. Las escribe `manolo_ari.py` en `<BRIDGE_DIR>/call_log.json`; las consume `CallHistoryScreen` vía `BackendSyncService.getCallLog()`
+- `GET /call_log/<id>/conversacion` — lo que oyó y dijo quien llamó (Modo 3). 200 con la conversación; en Modo 2, 200 con `turnos: []`; 400 si el id no vale; 404 con `motivo`: `en_curso`, `sin_conversacion` o `caducada`. `DELETE /call_log` borra también todas las conversaciones
 - `GET /blacklist` — lista negra externa: `estado` del scraper (`ok`, `pausado`, `web_cambiada`, `sin_datos`, `error_red`) y los números activos, sin los de "nunca bloquear". Siempre trae la última lista buena
 - `POST /blacklist/propios` — body `{"numero", "origen": "pasar_y_bloquear"}`; 400 si no vale, 409 si está en "nunca bloquear"
 
@@ -21,6 +22,13 @@ paths: ["vps_backend/**"]
 - Datos en `<BRIDGE_DIR>/listas.db` (SQLite, WAL) y `listas_state.json`; teléfonos personales en `nunca_bloquear.local.txt`. Ninguno se versiona
 - Umbrales en el `.env`: `LISTAS_MIN_DENUNCIAS` (10), `LISTAS_MAX_DIAS` (30), `LISTAS_MAX_FIABLE` (0.10), `LISTAS_CADUCIDAD_DIAS` (60)
 - El healthcheck solo avisa de `sin_datos` (3 días sin una ejecución buena); `pausado` y `web_cambiada` los avisa el propio scraper
+
+## Conversaciones (`conversaciones.py`)
+
+- Un JSON por llamada del Modo 3 en `<BRIDGE_DIR>/conversaciones/<id>.json`, escrito al colgar en un hilo aparte (`asyncio.to_thread`): nunca en el bucle que mueve el audio
+- Las frases del personaje se anotan **al empezar a sonar**, no al generarlas; si se cortan (barge-in o cuelgan), `interrumpido: true`
+- Se borran a los `CONVERSACIONES_DIAS` días (30 por defecto): al arrancar `manolo_ari` y tras cada llamada. La API no sirve una caducada aunque el fichero siga
+- El log del servidor guarda lo que dice el llamante (`STT Deepgram: …`): por eso journald está limitado a 30 días (`MaxRetentionSec=30day`)
 
 ## Cómo se expone `control_api.py`
 
@@ -110,6 +118,7 @@ curl -H "X-API-Key: $TOKEN" https://tu-subdominio.tu-dominio.com/get_mode
 | `CARTESIA_TIMEOUT = 3` (s)       | manolo_ari.py | Cartesia; pasado, Edge                       |
 | `CARTESIA_MODEL = 'sonic-3.6'`   | manolo_ari.py | Con `Cartesia-Version: 2026-08-14`           |
 | `MAX_ERRORES_STT = 2`            | manolo_ari.py | Errores de Deepgram seguidos antes del plan B |
+| `MAX_SEGUNDOS_DESPEDIDA = 15`    | manolo_ari.py | Tope esperando a que suene la despedida; luego cuelga igual. La despedida suena una sola vez y sin barge-in |
 | `<BRIDGE_DIR>/cartesia_state.json` | manolo_ari.py | `agotado_hasta`: Cartesia sin créditos hasta esa fecha |
 | `GROQ_MODEL`                     | manolo_ari.py | `qwen/qwen3.8-27b`                           |
 | `CHECK_TIMEOUT = 30` (s)         | healthcheck.py | Máximo por comprobación                     |
