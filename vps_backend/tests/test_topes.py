@@ -59,6 +59,89 @@ class Base(unittest.IsolatedAsyncioTestCase):
             await asyncio.gather(*pendientes, return_exceptions=True)
 
 
+class Configuracion(unittest.TestCase):
+    def test_valores_del_env(self):
+        with patch.dict(os.environ, {'X': '25'}):
+            self.assertEqual(m._segundos_env('X', 20), 25)
+        for malo in ('', 'veinte', '0', '-5'):
+            with patch.dict(os.environ, {'X': malo}):
+                self.assertEqual(m._segundos_env('X', 20), 20, malo)
+        self.assertEqual(m._segundos_env('NO_EXISTE_ESTA', 15), 15)
+
+    def test_por_defecto(self):
+        self.assertEqual(m.MAX_SEGUNDOS_SIN_PALABRAS, 20)
+        self.assertEqual(m.MAX_SEGUNDOS_ESCUCHA, 15)
+
+
+class TopeDeEscucha(Base):
+    async def test_ruido_continuo_cierra_la_escucha_a_los_15_s(self):
+        frames_por_segundo = 1000 // m.FRAME_MS
+        with patch.object(m, 'handle_turn_complete', AsyncMock()) as turno:
+            self.recibir(RUIDO, m.MAX_SEGUNDOS_ESCUCHA * frames_por_segundo - 1)
+            await asyncio.sleep(0)
+            turno.assert_not_awaited()
+            self.recibir(RUIDO, 1)
+            await asyncio.sleep(0)
+        turno.assert_awaited_once()
+        self.assertIn(f'Escucha cortada a los {m.MAX_SEGUNDOS_ESCUCHA} s (ruido continuo)', self.logs)
+
+    async def test_voz_normal_cierra_por_silencio_como_siempre(self):
+        with patch.object(m, 'handle_turn_complete', AsyncMock()) as turno:
+            self.recibir(RUIDO, 50)                                       # 1 s de voz
+            self.recibir(SILENCIO, m.SILENCE_MS_TO_CLOSE_TURN // m.FRAME_MS)
+            await asyncio.sleep(0)
+        turno.assert_awaited_once()
+        self.assertFalse(any('Escucha cortada' in l for l in self.logs))
+
+
+class TopeSinPalabras(Base):
+    async def test_20_s_sin_palabras_despedida_y_colgar(self):
+        self.state.ultima_palabra = time.monotonic() - m.MAX_SEGUNDOS_SIN_PALABRAS
+        with patch.object(m, 'play_response', AsyncMock()) as decir:
+            self.recibir(RUIDO, 5)
+            await self.esperar_tareas()
+        decir.assert_awaited_once()
+        self.assertEqual(decir.await_args.kwargs['tipo'], 'despedida')
+        self.hangup.assert_awaited_once_with('canal-1')
+        self.assertIn(f'{m.MAX_SEGUNDOS_SIN_PALABRAS} s sin palabras: despedida y colgar', self.logs)
+
+    async def test_no_salta_mientras_el_personaje_habla(self):
+        self.state.ultima_palabra = time.monotonic() - 60
+        self.state.tts_task = asyncio.create_task(asyncio.sleep(60))
+        self.state.tts_start_time = time.time()
+        self.recibir(SILENCIO, 5)
+        self.assertFalse(self.state.despidiendo)
+        self.state.tts_task.cancel()
+
+    async def test_antes_del_tope_no_salta(self):
+        self.state.ultima_palabra = time.monotonic() - (m.MAX_SEGUNDOS_SIN_PALABRAS - 2)
+        self.recibir(SILENCIO, 5)
+        self.assertFalse(self.state.despidiendo)
+
+    async def test_el_texto_del_llamante_reinicia_la_cuenta(self):
+        self.state.ultima_palabra = 0
+        self.state.pcm_buffer = bytearray(b'\x00\x01' * 800)
+        with patch.object(m, 'deepgram_stt', AsyncMock(return_value='Hola')), \
+             patch.object(m, 'generate_manolo_reply', AsyncMock(return_value='¿Quién es?')), \
+             patch.object(m, 'play_response', AsyncMock()):
+            await m.handle_turn_complete(self.state)
+        self.assertGreater(self.state.ultima_palabra, time.monotonic() - 1)
+
+    async def test_un_silencio_no_la_reinicia(self):
+        self.state.ultima_palabra = 0
+        self.state.pcm_buffer = bytearray(b'\x00\x01' * 800)
+        with patch.object(m, 'deepgram_stt', AsyncMock(return_value='')):
+            await m.handle_turn_complete(self.state)
+        self.assertEqual(self.state.ultima_palabra, 0)
+
+    async def test_el_fin_de_una_frase_del_personaje_la_reinicia(self):
+        self.state.ultima_palabra = 0
+        with patch.object(m, 'synthesize_mulaw', AsyncMock(return_value=SILENCIO)), \
+             patch.object(m.asyncio, 'sleep', AsyncMock()):
+            await m.play_response(self.state, 'Hola')
+        self.assertGreater(self.state.ultima_palabra, time.monotonic() - 1)
+
+
 class LogDeDeepgram(Base):
     async def test_una_sola_linea_por_turno(self):
         self.state.pcm_buffer = bytearray(b'\x00\x01' * 800)

@@ -60,6 +60,21 @@ VAD_ENERGY_THRESHOLD = 1500     # RMS sobre PCM16
 SILENCE_MS_TO_CLOSE_TURN = 600  # silencio tras voz real -> fin de turno
 MAX_TURNOS = 8
 MAX_SILENCIO = 2
+
+
+def _segundos_env(nombre, defecto):
+    """Entero positivo del .env; cualquier otra cosa, el defecto."""
+    try:
+        valor = int(os.getenv(nombre, defecto))
+    except ValueError:
+        return defecto
+    return valor if valor > 0 else defecto
+
+
+# Con ruido de fondo (una radio) el VAD casi nunca ve 600 ms de silencio: sin estos
+# topes, la escucha no se cerraba y el personaje no colgaba nunca.
+MAX_SEGUNDOS_SIN_PALABRAS = _segundos_env('MAX_SEGUNDOS_SIN_PALABRAS', 20)
+MAX_SEGUNDOS_ESCUCHA = _segundos_env('MAX_SEGUNDOS_ESCUCHA', 15)
 MAX_SEGUNDOS_DESPEDIDA = 15     # espera a que termine de sonar antes de colgar
 
 CALL_LOG_PATH = '/root/ai_bridge/call_log.json'
@@ -390,7 +405,9 @@ class CallState:
         self.inicio = time.monotonic()
         self.turno_sonando = None        # la frase del personaje que está sonando ahora
 
-        # La despedida suena una sola vez
+        # Topes contra el ruido de fondo y la despedida que se repetía
+        self.ultima_palabra = time.monotonic()   # último texto del llamante o fin de una frase
+        self.escucha_ms = 0                      # lo que dura la escucha actual
         self.despidiendo = False
         self.despedida_task = None
 
@@ -957,6 +974,8 @@ async def play_response(state, texto, tipo='respuesta'):
     finally:
         if state.turno_sonando is turno:
             state.turno_sonando = None
+        # El tiempo sin palabras empieza a contar cuando el personaje termina de hablar
+        state.ultima_palabra = time.monotonic()
 
 
 # ── Turno de conversación ───────────────────────────────────────
@@ -965,6 +984,7 @@ async def handle_turn_complete(state):
     state.pcm_buffer = bytearray()
     state.has_speech = False
     state.silence_ms = 0
+    state.escucha_ms = 0
 
     if not pcm_bytes or state.despidiendo:
         return
@@ -990,6 +1010,7 @@ async def handle_turn_complete(state):
     # Al log también, para diagnosticar (journald limitado a 30 días, como las conversaciones)
     ari_log(f'STT Deepgram: {texto or "(silencio)"}')
     if texto:
+        state.ultima_palabra = time.monotonic()
         anotar(state, 'llamante', 'voz', texto)
     else:
         anotar(state, 'llamante', 'silencio', '(silencio)')
@@ -1062,6 +1083,15 @@ class RTPProtocol(asyncio.DatagramProtocol):
             call_state.barge_in_frames = 0
 
         tts_activo = call_state.tts_task and not call_state.tts_task.done()
+
+        # Nadie ha dicho una palabra real en MAX_SEGUNDOS_SIN_PALABRAS: con ruido de
+        # fondo los silencios casi no se cuentan, así que el tope es de tiempo.
+        if (not tts_activo
+                and time.monotonic() - call_state.ultima_palabra >= MAX_SEGUNDOS_SIN_PALABRAS):
+            ari_log(f'{MAX_SEGUNDOS_SIN_PALABRAS} s sin palabras: despedida y colgar')
+            call_state.despedida_task = asyncio.create_task(despedida_y_cierre(call_state))
+            return
+
         en_periodo_de_gracia = (
             call_state.tts_start_time is not None
             and (time.time() - call_state.tts_start_time) * 1000 < 800
@@ -1076,6 +1106,7 @@ class RTPProtocol(asyncio.DatagramProtocol):
             call_state.pcm_buffer = bytearray()
             call_state.has_speech = False
             call_state.silence_ms = 0
+            call_state.escucha_ms = 0
 
         call_state.pcm_buffer.extend(pcm_chunk)
 
@@ -1085,6 +1116,15 @@ class RTPProtocol(asyncio.DatagramProtocol):
         elif call_state.has_speech:
             call_state.silence_ms += FRAME_MS
             if call_state.silence_ms >= SILENCE_MS_TO_CLOSE_TURN:
+                asyncio.create_task(handle_turn_complete(call_state))
+                return
+
+        # Tope de la escucha: con ruido continuo nunca llegan los 600 ms de silencio
+        if call_state.has_speech:
+            call_state.escucha_ms += FRAME_MS
+            if call_state.escucha_ms >= MAX_SEGUNDOS_ESCUCHA * 1000:
+                ari_log(f'Escucha cortada a los {MAX_SEGUNDOS_ESCUCHA} s (ruido continuo)')
+                call_state.escucha_ms = 0
                 asyncio.create_task(handle_turn_complete(call_state))
 
 
