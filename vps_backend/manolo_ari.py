@@ -482,9 +482,8 @@ async def deepgram_stt(pcm_bytes):
             )
             r.raise_for_status()
             data = r.json()
-            text = data['results']['channels'][0]['alternatives'][0]['transcript'].strip()
-            ari_log(f"STT Deepgram: '{text}'")
-            return text
+            # El log lo escribe handle_turn_complete (una línea por turno, no dos)
+            return data['results']['channels'][0]['alternatives'][0]['transcript'].strip()
     except Exception as e:
         raise STTError(f'{type(e).__name__}: {e}') from e
 
