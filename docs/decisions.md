@@ -36,3 +36,30 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 - Quitar un número externo exige recordar la exclusión (`external_excluidos`), o volvería en la siguiente sincronización.
 - Hay dos listas que mantener, y un test tiene que garantizar que la externa nunca se cuela en la manual.
 - Toca el núcleo de decisión en Java: función pura con JUnit y prueba en el dispositivo.
+
+## ADR-002 — TelefonoSpam bloquea el acceso automático: no se evade y la fase 2 se pospone
+
+**Fecha:** 06/12/2026 · **Estado:** aceptada · **Spec:** `docs/specs/lista-negra-externa.md`
+
+### Contexto
+
+- Desde el **05/12/2026** TelefonoSpam responde a las peticiones del scraper con la verificación de Cloudflare (403 y "Just a moment…" / "Un momento…") en `/ultimos-comentarios` y `/top-spam`.
+- Es su decisión sobre el acceso automático: el `robots.txt` lo permitía, pero el sitio ha decidido filtrarlo.
+- La lista externa era la única fuente de la fase 2 (la app), y el objetivo de la semana de prueba era ver qué números recogía.
+
+### Decisión
+
+- **No se evade el bloqueo.** Ni otro User-Agent, ni cabeceras falsas, ni `cloudscraper`, navegadores sin cabeza o proxies. Un test lo vigila.
+- El scraper queda en el estado `bloqueada`:
+  - no hace ni una petición más ese día;
+  - se pausa 7 días y avisa por email una sola vez;
+  - pasada la pausa, hace **una** petición (`robots.txt`) para ver si sigue igual.
+- Los números ya guardados se quedan, pero no caducan mientras no haya una ejecución buena. `GET /blacklist` los sigue devolviendo con `estado: "bloqueada"`.
+- **La fase 2 (la app) se pospone** hasta tener otra fuente gratuita con acceso automático permitido de forma expresa: una API pública, una exportación o un permiso del operador.
+
+### Consecuencias
+
+- La lista externa deja de crecer. Las fuentes propias (`atendida` y `pasar_y_bloquear`) siguen funcionando, porque no dependen de la web.
+- El timer y el código se quedan en el VPS. Si TelefonoSpam levanta el bloqueo, el scraper vuelve solo y manda el email de "vuelve a funcionar".
+- Cada semana hay una petición a TelefonoSpam. Si se quiere cero, se desactiva el timer: `systemctl disable --now manolo-listas.timer`.
+- Antes de retomar la fase 2 hay que revisar esta spec con la fuente nueva: sus condiciones, su `robots.txt` y los datos que da.

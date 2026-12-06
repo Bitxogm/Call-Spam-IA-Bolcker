@@ -1,6 +1,7 @@
 # Spec — Lista negra externa (TelefonoSpam + datos propios)
 
-> Estado: **revisada el 29/11/2026**; fase 1 en curso.
+> Estado: **revisada el 29/11/2026**; fase 1 en producción.
+> **Desde el 05/12/2026 TelefonoSpam bloquea el acceso automático** (verificación de Cloudflare). No se evade: el scraper queda en `bloqueada` y lo vuelve a mirar una vez cada 7 días. **La fase 2 queda pospuesta** hasta tener otra fuente gratuita con acceso permitido (ADR-002 en `docs/decisions.md`).
 > Datos de la fuente comprobados ese día con `curl` (sección 2). ADR: `docs/decisions.md`, ADR-001.
 
 ## 1. Objetivo
@@ -17,7 +18,7 @@ Los números externos llegan al teléfono por `GET /blacklist`. Allí van a una 
 | Fase | Qué | Cuándo |
 | --- | --- | --- |
 | **1 — servidor** | Scraper, `listas.db`, `GET /blacklist` (con `estado`), `POST /blacklist/propios`, timer de systemd, check en el healthcheck y emails | Ahora. Se deja **una semana** recogiendo números **sin bloquear nada**: la app no la consulta todavía |
-| **2 — app** | Sincronización, lista separada, "Gestionar números", avisos en pantalla y el nuevo orden de decisión en Java | Cuando se revise la semana de datos |
+| **2 — app** | Sincronización, lista separada, "Gestionar números", avisos en pantalla y el nuevo orden de decisión en Java | **Pospuesta** (ADR-002): TelefonoSpam bloquea el acceso automático desde el 05/12/2026 |
 
 ### Fuera de alcance
 
@@ -32,7 +33,7 @@ Los números externos llegan al teléfono por `GET /blacklist`. Allí van a una 
 | Página | Qué trae | Uso |
 | --- | --- | --- |
 | `/ultimos-comentarios` | Últimas denuncias: número, nº de comentarios, "hace N horas/días", tipo (Estafa, Posible timo, Comercial, Cobro de deudas…) | **Fuente principal de candidatos:** es lo reciente |
-| `/top-spam` (página 1) | Lista de números ordenada **por búsquedas**, sin contadores. Mezcla números viejos (uno de los primeros tiene la última denuncia de hace 6 años) y servicios legítimos (`11887`, `11827`, `11885`) | Candidatos secundarios, solo si pasan el filtro de la ficha |
+| `/top-spam` (página 1) | Lista de números ordenada **por búsquedas**, sin contadores. Mezcla números viejos (uno de los primeros tiene la última denuncia de hace 6 años) y servicios legítimos (`11887`, `11827`, `11885`) | Candidatos secundarios, solo si pasan el filtro de la ficha. **Fuente secundaria:** si falla, la ejecución sigue con los comentarios |
 | `/<numero>` (ficha) | **Denuncias** (total), Búsquedas, **Última denuncia** ("hace 6 años"), tipo de número, reparto por tipo de llamada (incluido **"Fiable"**) y cada denuncia con su fecha exacta (`<time datetime="…">`) | Lo que decide si el número entra |
 | `/ultimos` | Últimos **buscados**, no denunciados | No se usa: buscar un número no indica que sea spam |
 
@@ -57,17 +58,30 @@ Hay una trampa: el contador del lateral "Más denunciados hoy" son búsquedas, n
 - **Pausa de 10 s** entre peticiones (unos 5-6 minutos por ejecución) y un timeout de 15 s por petición.
 - **User-Agent genérico, sin email ni datos personales:** `Mozilla/5.0 (compatible; SpamBlockerListas/1.0)`. Es honesto: no se hace pasar por un navegador.
 - **`robots.txt`:** se descarga al empezar cada ejecución y se comprueba cada URL con `urllib.robotparser` y ese User-Agent. Si no se puede descargar (red o 5xx), la ejecución no sigue. Un 404 significa "sin restricciones", según el estándar.
-- **Parada ante un rechazo, sin reintentos.** La ejecución se corta en la primera petición que falle, sin reintentar.
+- **Parada ante un rechazo, sin reintentos.** La ejecución se corta en la primera petición que falle, sin reintentar. La excepción es `/top-spam`, la fuente secundaria (abajo).
+- **Nunca se evade un bloqueo:**
+  - ni otro User-Agent ni cabeceras de navegador;
+  - ni `cloudscraper`, navegadores sin cabeza o proxies.
+  - Si el sitio dice que no, es que no. Hay un test que lo vigila.
 
 | Respuesta | Estado | Qué hace |
 | --- | --- | --- |
-| 403 o 429, o una página de challenge o CAPTCHA (`cf-chl-`, `Just a moment`, `/cdn-cgi/challenge-platform/h/`, `g-recaptcha`, `h-captcha`, `cf-turnstile`, `Attention Required`) | `pausado` | Guarda `pausado_hasta = hoy + 7 días` y manda email. Hasta esa fecha el timer arranca y sale sin hacer nada |
-| HTML que el parser no entiende (0 números en `/ultimos-comentarios`, o una ficha sin el bloque de datos) | `web_cambiada` | Manda email. **No caduca nada** (sección 5). Lo vuelve a intentar al día siguiente |
-| 5xx, timeout o error de red | `error_red` | Sin email. Lo vuelve a intentar al día siguiente |
-| 3 días o más sin una ejecución buena (o ninguna todavía) | `sin_datos` | Lo detecta y avisa el **healthcheck**, porque si el timer no corre, el scraper no puede avisar de sí mismo |
+| **Bloqueo del sitio:** 403, 429 o 503; cabecera `cf-mitigated: challenge`; página de verificación o CAPTCHA (`cf-chl-`, `_cf_chl_opt`, `challenges.cloudflare.com`, `/cdn-cgi/challenge-platform/h/`, `g-recaptcha`, `h-captcha`, `cf-turnstile`, o título "Just a moment" / "Un momento" / "Attention Required"); o un 200 cuya página no es de TelefonoSpam (no lleva su nombre) | `bloqueada` | No hace ni una petición más ese día. Guarda `pausado_hasta = hoy + 7 días` y manda email. Hasta esa fecha el timer arranca y sale sin hacer nada. **Sale con código 0**: es una decisión del sitio, no un fallo, y la unit no queda en `failed` |
+| HTML de TelefonoSpam que el parser no entiende (0 números en `/ultimos-comentarios`, o una ficha sin el bloque de datos) | `web_cambiada` | Manda email. **No caduca nada** (sección 5). Lo vuelve a intentar al día siguiente. Sale con código 1 |
+| 500, timeout o error de red | `error_red` | Sin email. Lo vuelve a intentar al día siguiente. Sale con código 1 |
+| 3 días o más sin una ejecución buena (o ninguna todavía) | `sin_datos` | Lo detecta y avisa el **healthcheck**, porque si el timer no corre, el scraper no puede avisar de sí mismo. Con `bloqueada` no salta: gana el estado más grave |
 
+- **`/top-spam` es secundaria:**
+  - si falla por error, timeout o página sin números, se sigue solo con `/ultimos-comentarios`;
+  - si lo que da es un **bloqueo**, se guardan los comentarios ya leídos y no se hace ni una petición más (`bloqueada`).
+- **Por qué "la página no es de TelefonoSpam" cuenta como bloqueo:**
+  - Cloudflare traduce su verificación según `Accept-Language`, y con `es` el título es "Un momento…";
+  - con las marcas de antes, una verificación servida con 200 se leía como `web_cambiada`;
+  - todas las páginas reales llevan el nombre del sitio (título y pie).
 - **Emails:** usan `send_email()` del healthcheck y las mismas variables `ALERT_EMAIL_*`.
-  - **El scraper avisa** al entrar en `pausado` o `web_cambiada`, y al volver a `ok` después de uno de los dos.
+  - **El scraper avisa** al entrar en `bloqueada` o `web_cambiada`, y al volver a `ok` después de uno de los dos.
+  - **Texto de `bloqueada`:** "TelefonoSpam bloquea el acceso automático (Cloudflare). Pausado 7 días. No es un fallo de la app.", con el detalle y la fecha de la pausa.
+  - Si al volver sigue bloqueada, no se repite el email: el estado no ha cambiado.
   - **El healthcheck avisa** de `sin_datos`, con un check nuevo, "Lista externa".
   - El estado del scraper vive en `listas_state.json`. Cada estado se avisa una sola vez, no en cada ejecución.
 
@@ -155,7 +169,7 @@ Las rutas van por el mismo camino que el resto: `manolo.bitxodev.com` detrás de
 
 ```json
 {
-  "estado": "pausado",
+  "estado": "bloqueada",
   "pausado_hasta": "2026-12-06",
   "detalle": "403 en /ultimos-comentarios",
   "ultima_ejecucion_ok": "2026-11-29T04:36:12+00:00",
@@ -167,8 +181,8 @@ Las rutas van por el mismo camino que el resto: `manolo.bitxodev.com` detrás de
 }
 ```
 
-- **`estado`:** `ok`, `pausado` (con `pausado_hasta`), `web_cambiada`, `sin_datos` (3 días o más sin una ejecución buena) o `error_red`.
-  - Si coinciden varios, gana el más grave: `pausado` > `web_cambiada` > `sin_datos` > `error_red`.
+- **`estado`:** `ok`, `bloqueada` (con `pausado_hasta`), `web_cambiada`, `sin_datos` (3 días o más sin una ejecución buena) o `error_red`. Hasta el 06/12/2026 `bloqueada` se llamaba `pausado`; un `listas_state.json` viejo se lee igual.
+  - Si coinciden varios, gana el más grave: `bloqueada` > `web_cambiada` > `sin_datos` > `error_red`.
   - Habla **solo del scraper**. Si la app no llega al servidor, no hay JSON, y eso lo detecta la app (sección 8).
 - **`numeros`:** solo los activos, uno por número aunque venga de varias fuentes. **Siempre trae la última lista buena**, aunque el estado no sea `ok`.
 - Devuelve la lista entera, sin paginar ni dar solo los cambios.
@@ -256,7 +270,7 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 **Fase 1:**
 
 1. **Dado** un número con 14 denuncias, la última hace 2 días y 0 votos "Fiable", **cuando** corre el scraper, **entonces** aparece en `GET /blacklist` con `fuentes: ["telefonospam"]`.
-2. **Dado** que la web responde con un CAPTCHA, **cuando** corre el scraper, **entonces** para en esa petición, no reintenta, llega un email y no vuelve a intentarlo en 7 días; `GET /blacklist` dice `estado: "pausado"` y sigue devolviendo la lista anterior.
+2. **Dado** que la web responde con un CAPTCHA, **cuando** corre el scraper, **entonces** para en esa petición, no reintenta, llega un email y no vuelve a intentarlo en 7 días; `GET /blacklist` dice `estado: "bloqueada"` y sigue devolviendo la lista anterior; la unit sale con código 0.
 3. **Dado** un número que lleva 60 días sin verse, **cuando** termina una ejecución buena, **entonces** desaparece de `GET /blacklist`.
 4. **Dado** que el timer lleva 3 días sin una ejecución buena, **cuando** corre el healthcheck, **entonces** "Lista externa" falla y llega un email.
 5. **Dado** un número que me ha llamado y ha atendido un personaje en 2 días distintos de los últimos 30, **cuando** corre el scraper, **entonces** aparece con `fuentes: ["atendida"]`.
@@ -274,11 +288,13 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 
 - Parser de `/ultimos-comentarios`, `/top-spam` y la ficha, sobre **HTML sintético** con la misma estructura. No se guardan páginas reales: el repo es público y llevan comentarios con nombres.
 - Paso de "hace N horas/días/semanas/meses/años" a días, y la fecha más reciente de `<time datetime>`.
-- Detección de bloqueo: 403, 429 y páginas de challenge. Una página normal con el script `jsd` de Cloudflare **no** cuenta como bloqueo.
+- Detección de bloqueo: 403, 429, 503, `cf-mitigated`, la verificación en español y en inglés, y un 200 que no es de TelefonoSpam. Una página normal con el script `jsd` de Cloudflare **no** cuenta como bloqueo, y una página suya sin números es `web_cambiada`.
+- Un fallo de `/top-spam` no aborta la ejecución; un bloqueo en `/top-spam` guarda los comentarios y para.
+- Sin evasión: siempre el mismo User-Agent y ninguna cabecera de navegador; el código no usa herramientas de evasión.
 - Filtro: formato, denuncias, recencia, porcentaje de "Fiable" y "nunca bloquear".
 - Caducidad: sale a los 60 días, vuelve si reaparece, **no corre si la ejecución falló** y no afecta a "Pasar y bloquear".
 - Ejecución completa con la red simulada:
-  - parada sin reintentos y `pausado_hasta`;
+  - parada sin reintentos y `pausado_hasta`; durante la pausa, cero peticiones y ningún email más;
   - el timer sale sin hacer nada mientras dura la pausa;
   - `robots.txt` que prohíbe y que no se puede leer;
   - tope de 30 fichas y pausa de 10 s entre peticiones (reloj simulado).
@@ -288,7 +304,7 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 - `control_api.py`:
   - `GET /blacklist` sin token da 401, devuelve el `estado` y solo los activos, y une las fuentes de un número;
   - `POST /blacklist/propios` valida el número y el origen, y rechaza "nunca bloquear".
-- Healthcheck: "Lista externa" falla con `sin_datos` y no con `pausado`, del que ya avisa el scraper.
+- Healthcheck: "Lista externa" falla con `sin_datos` y no con `bloqueada`, de la que ya avisa el scraper.
 
 **Fase 2:**
 
@@ -307,7 +323,7 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 | --- | --- |
 | **Números suplantados:** el spam usa números de personas reales | 10 denuncias recientes, caducidad de 60 días, los contactos ganan, botón de quitar |
 | **La web cambia el HTML** y el parser devuelve basura o nada | `web_cambiada` con email; la caducidad no corre ese día |
-| **Cloudflare de TelefonoSpam empieza a pedir un challenge** | `pausado` 7 días con email, **sin disfrazarse de navegador**. Si se repite, la fuente se da por perdida |
+| **Cloudflare de TelefonoSpam empieza a pedir un challenge** | **Pasó el 05/12/2026.** `bloqueada` 7 días con email, **sin disfrazarse de navegador**; una sola petición por semana para ver si se levanta. La fuente se da por perdida mientras dure (ADR-002) |
 | **Derecho sobre la base de datos** | Extracción pequeña y no sustancial, sin republicar |
 | **Datos personales** (números de particulares, nombres en comentarios) | Solo el número y los contadores; la lista solo sale por la API con token |
 | **Desvío "si está ocupado"** mete llamadas legítimas en "atendidas" | Umbral de 2 días, etiqueta propia; riesgo asumido (sección 9) |
