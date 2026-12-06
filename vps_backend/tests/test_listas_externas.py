@@ -582,6 +582,28 @@ class Bloqueada(ConBase):
         self.assertEqual(le.load_state(self.state)['avisado'], 'bloqueada')
 
 
+class RankingSecundario(ConBase):
+    def test_un_fallo_del_ranking_no_aborta(self):
+        fallos = ((500, 'caído'), le.ErrorRed('timeout'), '<html>sin lista</html>' + JSD)
+        for k, fallo in enumerate(fallos):
+            with self.subTest(fallo=str(fallo)[:20]):
+                web = self.web_normal()
+                web.paginas['/top-spam'] = fallo
+                # 8 días entre casos: las fichas vuelven a tocar y se ve que se piden
+                self.assertEqual(self.correr(web, AHORA + timedelta(days=8 * k)), 0)
+                self.assertIn('/600000565', web.pedidas)           # sigue con las fichas
+                self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'ok')
+                self.assertTrue(any('AVISO' in str(c) for c in le.log.call_args_list))
+
+    def test_ranking_bloqueado_guarda_los_comentarios_y_para(self):
+        web = self.web_normal()
+        web.paginas['/top-spam'] = (403, CLOUDFLARE_ES)
+        self.assertEqual(self.correr(web), 0)
+        self.assertEqual(web.pedidas, ['/robots.txt', '/ultimos-comentarios', '/top-spam'])
+        self.assertEqual(self.estado('600000565'), 'candidato')    # guardado, sin ficha
+        self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'bloqueada')
+
+
 class SinEvadir(unittest.TestCase):
     def test_siempre_el_mismo_user_agent_y_ninguna_cabecera_mas(self):
         """Prohibido evadir el bloqueo: ni otro User-Agent ni cabeceras de navegador."""

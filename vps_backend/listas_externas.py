@@ -572,15 +572,27 @@ def respuesta_blacklist(ahora=None, db_path=None, state_path=None):
 
 # ── Ejecución diaria ─────────────────────────────────────────────
 def ejecutar(conn, cliente, ahora, nunca):
-    """Una pasada por TelefonoSpam. Lanza Bloqueo, WebCambiada o ErrorRed al primer fallo."""
+    """Una pasada por TelefonoSpam. Lanza Bloqueo, WebCambiada o ErrorRed.
+
+    /ultimos-comentarios es la fuente principal: si falla, no se sigue.
+    /top-spam es secundaria: si falla por otra cosa se sigue sin ella; si es un
+    bloqueo, se guarda lo de los comentarios y no se hace ni una petición más.
+    """
     cliente.cargar_robots()
 
     comentarios = parse_comentarios(cliente.get('/ultimos-comentarios'))
     if not comentarios:
         raise WebCambiada('0 números en /ultimos-comentarios')
-    top = parse_top(cliente.get('/top-spam'))
-    if not top:
-        raise WebCambiada('0 números en /top-spam')
+
+    top, bloqueo = [], None
+    try:
+        top = parse_top(cliente.get('/top-spam'))
+        if not top:
+            log('AVISO: 0 números en /top-spam; sigo solo con los comentarios')
+    except Bloqueo as e:
+        bloqueo = e
+    except (WebCambiada, ErrorRed, NoEncontrada) as e:
+        log(f'AVISO: /top-spam falló ({e}); sigo solo con los comentarios')
 
     validos = lambda n: formato_valido(n) and n not in nunca  # noqa: E731
     candidatos = []
@@ -596,6 +608,8 @@ def ejecutar(conn, cliente, ahora, nunca):
             guardar(conn, numero, FUENTE_WEB, ahora)   # el ranking es de siempre: no cuenta como visto
             candidatos.append(numero)
     conn.commit()
+    if bloqueo:
+        raise bloqueo   # lo de los comentarios ya está guardado; ni una petición más
 
     resumen = {'comentarios': len(comentarios), 'top': len(top), 'fichas': 0, 'activos_nuevos': 0}
     for numero in fichas_pendientes(conn, candidatos, ahora):
