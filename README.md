@@ -1,6 +1,6 @@
 # Call Spam IA Blocker
 
-Bloqueador de llamadas spam para Android con tres modos de operación, incluyendo un agente IA conversacional que entretiene al spammer.
+Bloqueador de llamadas spam para Android con tres modos de operación, incluido un contestador con IA que entretiene al spammer.
 
 **Repo:** https://github.com/Bitxogm/Call-Spam-IA-Bolcker &nbsp;|&nbsp; **Branch activo:** `dev`
 
@@ -8,50 +8,69 @@ Bloqueador de llamadas spam para Android con tres modos de operación, incluyend
 
 ## Modos de operación
 
-| Modo                          | Descripción                                                                                                                                                    | Estado       |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| **Modo 1 — Answer+Hangup**    | La app detecta spam, contesta y cuelga en menos de 1 segundo. El spammer no escucha nada. El teléfono sí suena brevemente.                                     | ✅ Funcional |
-| **Modo 2 — Mensaje fijo**     | Desvío GSM al VPS vía USSD. El teléfono no suena. El spammer escucha un mensaje de voz personalizado reproducido por Asterisk.                                 | ✅ Funcional |
-| **Modo 3 — Contestador IA**   | Igual que Modo 2, pero contesta un personaje al azar (Manolo, Paquita o Patxi) con LLM Groq y voz propia, manteniendo al spammer ocupado el mayor tiempo posible. | ✅ Funcional |
+| Modo | Descripción | Estado |
+| --- | --- | --- |
+| **Modo 1 — Answer+Hangup** | La app detecta spam, contesta y cuelga en menos de 1 segundo. El spammer no escucha nada. El teléfono sí suena brevemente. | ✅ Funcional |
+| **Modo 2 — Mensaje fijo** | Desvío GSM al servidor vía USSD. El teléfono no suena. El spammer escucha un mensaje grabado. | ✅ Funcional |
+| **Modo 3 — Contestador IA** | Igual que el Modo 2, pero contesta un personaje al azar (Manolo, Paquita o Patxi) con IA y voz propia, para tener al spammer ocupado el mayor tiempo posible. | ✅ Funcional |
+
+---
+
+## Funciones de la app
+
+- **Bloqueo de spam:** lista negra, números ocultos, prefijos premium y de llamadas comerciales (400), contactos permitidos y Modo Radical (solo contactos).
+- **Avisos en los modos 2 y 3:** una notificación por cada llamada que acaba en el servidor; al pulsarla se abre el Historial.
+- **"Pasar a Manolo":** mientras suena una llamada que la app no ha filtrado, la notificación ofrece pasarla al contestador ("Pasar a Manolo") o pasarla y bloquearla ("Pasar y bloquear").
+- **Historial:** llamadas bloqueadas en el teléfono y llamadas atendidas por el servidor, con qué personaje la atendió. Cada tarjeta lleva tres botones:
+  - **🔍 Consultar:** abre una hoja con dos partes.
+    - **Lo que dice el Registro de Numeración de la CNMC** sobre ese número: tipo, operador asignado, y si es de tarificación adicional o no consta asignado. Se consulta en el servidor, sin enviar el número a nadie.
+    - **Cuatro enlaces** (tellows, ListaSpam, spamcalls y Google) que se abren en tu navegador con el número puesto. La primera vez sale un aviso de privacidad.
+  - **🚫 Bloquear.**
+  - **💬 Conversación** (llamadas del servidor): lo que oyó y dijo quien llamó, en burbujas. Solo texto; se borra a los 30 días.
+- **Lista negra única:** lo bloqueado desde una llamada y lo de "Gestionar números" es la misma lista.
+- **Sello de compilación:** abajo del Dashboard sale la fecha y hora del APK y si las pantallas vienen del propio APK.
 
 ---
 
 ## Arquitectura
 
 ```
-MODO 1
+MODO 1 (en el teléfono)
   Llamada entrante
-    └── CallAccessibilityService detecta spam
+    └── CallScreeningService + CallAccessibilityService detectan spam
           └── TelecomManager.acceptRingingCall() → endCall()
 
-MODO 2
+MODOS 2 Y 3 (en el servidor)
   Llamada entrante
-    └── Operador GSM aplica desvío USSD (*67*919933065#, si está ocupado)
-          └── Zadarma (+34 919 93 30 65)
-                └── SIP INVITE → VPS Asterisk (TU_VPS_IP:5060)
-                      └── extensions.conf [from-zadarma] → Stasis(manolo-ari)
-                            └── manolo_ari.py lee current_mode.json
-                                  └── FIXED → Playback fixed_spam_message → Hangup
+    └── El operador desvía si está ocupado (USSD *67*) → Zadarma
+          └── SIP → Asterisk en el VPS
+                └── extensions.conf [from-zadarma] → Stasis(manolo-ari)
+                      └── manolo_ari.py lee current_mode.json
+                            ├── FIXED → reproduce el mensaje fijo y cuelga
+                            └── AI → personaje al azar, por turnos:
+                                  ├── audio RTP/mulaw por ExternalMedia, VAD por energía y barge-in
+                                  ├── STT: Deepgram Nova-2
+                                  ├── LLM: Groq qwen/qwen3.8-27b, con el historial de la conversación
+                                  └── TTS: voz del personaje (Cartesia o ElevenLabs) → reserva Edge → RTP
 
-MODO 3 (migrado a ARI en septiembre 2026)
-  Llamada entrante (mismo camino Zadarma → Asterisk que Modo 2)
-    └── extensions.conf [from-zadarma] → Stasis(manolo-ari)
-          └── manolo_ari.py (ARI + ExternalMedia, streaming UDP/RTP)
-                bucle por turno:
-                  ├── Recibe RTP/mulaw del spammer, VAD por energía
-                  │     (barge-in: 800ms de gracia + 3 frames antes de cortar)
-                  ├── STT: Deepgram Nova-2 (batch)
-                  ├── LLM: Groq qwen/qwen3.8-27b, con historial real de la conversación
-                  └── TTS: voz del personaje (Cartesia o ElevenLabs) → reserva Edge → mulaw 8kHz → RTP
+APP ↔ SERVIDOR
+  App → HTTPS (Cloudflare → Nginx Proxy Manager) → control_api.py (Flask), con X-API-Key
+        cambiar de modo · historial · conversaciones · lista negra externa · "Consultar"
 ```
 
-La app controla el modo activo (FIXED/AI) vía `BackendSyncService.ts` → `POST http://TU_VPS_IP:5000/set_mode`. `manolo_ari.py` lee ese mismo `current_mode.json`.
+### Servidor (`vps_backend/`)
 
-### Estado por capa (importante)
+| Pieza | Qué hace |
+| --- | --- |
+| `manolo_ari.py` | Motor de los modos 2 y 3: ARI + ExternalMedia, STT, LLM, TTS, personajes y plan B si cae alguna pieza |
+| `control_api.py` | API de control con token: modo, historial, conversaciones, lista negra externa y `GET /consulta/<n>` |
+| `conversaciones.py` | Guarda en texto la conversación de cada llamada del Modo 3 y la borra a los 30 días |
+| `healthcheck.py` + timer | Cada 6 h comprueba voces, Groq, Deepgram, servicios y datos, y avisa por email si algo cae |
+| `listas_externas.py` + timer | Lista negra externa, fase 1: recoge a diario denuncias recientes de TelefonoSpam y los números que atienden los personajes. Respeta los bloqueos y nunca los evade. La app aún no la usa |
+| `numeracion.py` + timer | Descarga a diario, si ha cambiado, el Registro de Numeración de la CNMC (datos abiertos) para "Consultar" |
+| `personas/*.txt` | Prompt de cada personaje |
 
-- **Producción Modo 3 (VPS/Asterisk):** `manolo_ari.py` vía ARI + ExternalMedia — Deepgram + Groq + Edge TTS. `manolo_agi.py` (AGI) queda en disco como backup, ya no está en el dialplan.
-- **Pantalla de pruebas IA (app móvil):** sigue en migración y todavía usa `GeminiServices.ts` + `ElevenLabService.ts` en varias rutas.
-- **Conclusión:** el stack real de llamadas en producción y el stack del laboratorio de UI no son idénticos hoy.
+Detalle técnico, endpoints, variables de entorno y trampas conocidas: [CLAUDE.md](CLAUDE.md) y `.claude/rules/vps-backend.md`.
 
 ### Personajes del Modo 3
 
@@ -63,30 +82,20 @@ La app controla el modo activo (FIXED/AI) vía `BackendSyncService.ts` → `POST
 
 Cada llamada sale con un personaje al azar (`PERSONAJE=aleatorio`) o con uno fijo. Si cae la voz principal, el personaje sigue con su voz de reserva; si cae también, mensaje fijo. Ningún personaje admite ser una IA ni acepta o da datos.
 
-### En el teléfono
-
-- **Avisos en los modos 2 y 3:** una notificación por cada llamada que acaba en el servidor; al pulsarla se abre el Historial, que dice qué personaje la atendió ("Atendida por Patxi").
-- **Botón "Pasar a Manolo":** mientras suena una llamada que la app no ha filtrado, la notificación ofrece "Pasar a Manolo" (la rechaza y el desvío la manda al servidor) y "Pasar y bloquear" (además la añade a la lista negra).
-- **Lista negra única:** los números bloqueados desde una llamada y los de "Gestionar números" son la misma lista.
-- **Sello de compilación:** abajo del Dashboard sale la fecha y hora del APK y si las pantallas vienen del propio APK ("JS del APK").
-
 ---
 
 ## Stack tecnológico
 
-| Capa                           | Tecnología                                                                  |
-| ------------------------------ | --------------------------------------------------------------------------- |
-| App Android                    | React Native (Expo) + Java                                                  |
-| Detección de spam              | `CallAccessibilityService.java` — AccessibilityService + PhoneStateListener |
-| Desvío de llamadas             | USSD vía `TelecomManager` → Zadarma SIP trunk                               |
-| PBX en VPS                     | Asterisk + pjsip + ARI (REST/WebSocket)                                     |
-| Motor Modo 3 (producción)      | Python — `manolo_ari.py` (ARI + ExternalMedia, streaming UDP/RTP)           |
-| AGI legacy (backup, sin usar)  | Python — `manolo_agi.py`                                                    |
-| IA conversacional (producción) | Groq `qwen/qwen3.8-27b`, con historial de conversación real                 |
-| TTS en VPS (producción)        | Cartesia (Manolo), ElevenLabs (Paquita, Patxi); Edge TTS de reserva         |
-| STT en VPS (producción)        | Deepgram Nova-2 (batch)                                                     |
-| API de control                 | Flask — `control_api.py` (puerto 5000)                                      |
-| Infraestructura                | VPS Hetzner Ubuntu 24.04                                                    |
+| Capa | Tecnología |
+| --- | --- |
+| App Android | React Native (Expo) + Java |
+| Detección de spam | `CallScreeningServiceImpl.java` y `CallAccessibilityService.java` |
+| Desvío de llamadas | USSD vía `TelecomManager` → Zadarma (SIP) |
+| Centralita en el VPS | Asterisk + pjsip + ARI |
+| Contestador IA | Python: Deepgram (STT), Groq (LLM), Cartesia/ElevenLabs y Edge (TTS) |
+| API de control | Flask (`control_api.py`) tras Cloudflare y Nginx Proxy Manager |
+| Datos del servidor | JSON y SQLite en el directorio del servidor; nada de audio |
+| Infraestructura | VPS Hetzner Ubuntu 24.04, servicios de systemd |
 
 ---
 
@@ -94,15 +103,15 @@ Cada llamada sale con un personaje al azar (`PERSONAJE=aleatorio`) o con uno fij
 
 ### Todos los modos
 
-- Android 9.0+ (API 28)
-- Permisos: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`, `READ_CONTACTS`, `READ_CALL_LOG`, `POST_NOTIFICATIONS`
-- App configurada como **Call Screening Service predeterminado** en ajustes del sistema
+- Android 9.0+ (API 28): la app se instala desde Android 7 (`minSdk` 24), pero colgar una llamada (`TelecomManager.endCall()`) exige Android 9
+- Permisos: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`, `READ_CONTACTS`, `READ_CALL_LOG`, `CALL_PHONE`, `POST_NOTIFICATIONS`
+- App configurada como servicio de filtrado de llamadas (Call Screening) y con el servicio de Accesibilidad activado
 
 ### Modos 2 y 3 (además)
 
-- Número Zadarma activo con reenvío configurado al VPS vía SIP
-- VPS con Asterisk (ARI activo en `ari.conf`/`http.conf`), Python 3.12 y venv con dependencias instaladas
-- Fichero `.env` en el directorio de despliegue del VPS con `GROQ_API_KEY`, `DEEPGRAM_API_KEY` y `ARI_PASSWORD`
+- Número Zadarma con reenvío al VPS por SIP
+- VPS con Asterisk (ARI activo), Python 3.12 y un venv con las dependencias
+- `.env` del servidor con las claves de Groq, Deepgram, las voces y el token de la API. Los nombres de las variables (sin valores) están en la sección 4 de [CLAUDE.md](CLAUDE.md)
 
 ---
 
@@ -119,16 +128,15 @@ npm install
 Crear `.env` en la raíz del proyecto:
 
 ```env
-EXPO_PUBLIC_VPS_IP=TU_VPS_IP
-EXPO_PUBLIC_VPS_PORT=5000
+EXPO_PUBLIC_VPS_URL=https://tu-subdominio.tu-dominio.com
+EXPO_PUBLIC_CONTROL_API_TOKEN=el-mismo-token-que-CONTROL_API_TOKEN-del-servidor
 ```
 
-> Las claves de IA (Groq, Deepgram) son server-side y viven en el `.env` del VPS. La app no lleva ninguna.
+> Las claves de IA (Groq, Deepgram, voces) son del servidor y viven en su `.env`. La app solo lleva la URL de la API y su token. El token acaba dentro del APK: aceptable mientras la app no se distribuya (ver `CLAUDE.md`).
 
 ### Keystore de debug
 
-`android/app/debug.keystore` no está en el repo. `build.gradle` lo necesita para firmar el
-APK de debug, así que en una máquina nueva hay que generarlo:
+`android/app/debug.keystore` no está en el repo. `build.gradle` lo necesita para firmar el APK de debug, así que en una máquina nueva hay que generarlo:
 
 ```bash
 keytool -genkey -v -keystore android/app/debug.keystore \
@@ -137,38 +145,31 @@ keytool -genkey -v -keystore android/app/debug.keystore \
   -dname "CN=Android Debug,O=Android,C=US"
 ```
 
-Compilar e instalar:
+Compilar (siempre con `build-fresh.sh`, que limpia las cachés) y copiar el APK con fecha:
 
 ```bash
 ./build-fresh.sh
-adb install android/app/build/outputs/apk/debug/app-debug.apk
+./copy-apk.sh descripcion
 ```
 
-### VPS — Modos 2 y 3
+Instalar el APK **encima** de la app, sin desinstalar (desinstalar borra los permisos). Después, comprobar el sello abajo del Dashboard.
 
-Ejecutar desde la raíz del repo en el VPS:
+### Servidor — modos 2 y 3
+
+El código está en `vps_backend/` y corre en el VPS como servicios de systemd. Cómo se despliega, paso a paso y con copia de seguridad antes: [docs/runbooks/despliegue-vps.md](docs/runbooks/despliegue-vps.md).
+
+- Los valores reales (servidor, puerto, usuario) no están en el repo, que es público.
+- Las unidades de systemd y el inventario del servidor están en un repo privado de infraestructura, sin secretos.
+
+### Tests
 
 ```bash
-bash vps_backend/deploy.sh           # instala Asterisk, Python, dependencias
-bash vps_backend/install_service.sh  # registra control_api + whisper_server como servicios systemd
-
-# Motor Modo 3 (ARI) — copiar manolo_ari.py y manolo_ari.service al VPS,
-# luego:
-sudo systemctl daemon-reload
-sudo systemctl enable --now manolo_ari.service
+npm test
+npx tsc --noEmit
+python3 -m unittest discover -s vps_backend/tests
 ```
 
-Servicios esperados tras instalación:
-
-```bash
-systemctl status asterisk-control-api
-systemctl status whisper_server
-systemctl status manolo_ari
-```
-
-> `manolo_agi.py` + `deploy_modo3.sh` quedan como ruta de backup (AGI legacy) — no se ejecutan en el flujo de llamadas reales desde que `[from-zadarma]` apunta a `Stasis(manolo-ari)`.
-
-Para la configuración completa de pjsip y las subnets de Zadarma, ver sección 14 de [CLAUDE.md](CLAUDE.md).
+Los tests de las rutas de la API necesitan Flask. Sin él se saltan: un venv con `pip install flask` los ejecuta todos.
 
 ---
 
@@ -176,12 +177,14 @@ Para la configuración completa de pjsip y las subnets de Zadarma, ver sección 
 
 ```
 Zadarma número virtual Madrid:  €1.70/mes
-Hetzner VPS (2GB RAM, 40GB):    €4.51/mes
+Hetzner VPS:                    €4.51/mes
 Llamadas entrantes Zadarma:     €0.00 (gratis)
 ──────────────────────────────────────────────
 Total con VPS (Modos 2 y 3):    €6.21/mes
 Solo Modo 1 (sin VPS):          €0.00/mes
 ```
+
+Además, las voces de pago (Cartesia, ElevenLabs) y los créditos de Deepgram y Groq, según uso.
 
 ---
 
@@ -189,42 +192,30 @@ Solo Modo 1 (sin VPS):          €0.00/mes
 
 ```
 Call-Spam-IA-Bolcker/
-├── android/app/src/main/java/…/SpamBlockerApp/
-│   ├── CallAccessibilityService.java   ← núcleo: detección de spam + Modo 1
-│   ├── CallForwardingManager.java      ← activación/desactivación USSD (Modos 2/3)
-│   ├── AnswerHangupHelper.java         ← lógica Answer+Hangup
-│   └── … (bridges React Native ↔ Java)
-│
+├── android/app/src/main/java/…/SpamBlockerApp/   ← capa nativa: filtrado, Modo 1, notificaciones, desvío USSD
 ├── src/
-│   ├── screens/                        ← UI React Native (7 pantallas)
-│   └── services/
-│       ├── BackendSyncService.ts       ← sincroniza modo y mensaje con VPS
-│       └── …
-│
-├── vps_backend/
-│   ├── manolo_ari.py                   ← motor Modo 3 en producción: ARI + ExternalMedia
-│   ├── manolo_ari.service              ← systemd unit para manolo_ari.py
-│   ├── manolo_agi.py                   ← AGI legacy (backup, ya no usado desde sept. 2026)
-│   ├── whisper_server.py               ← servicio persistente Whisper (fallback STT)
-│   ├── whisper_server.service          ← unit systemd del servicio Whisper
-│   ├── control_api.py                  ← Flask API de control (puerto 5000)
-│   ├── extensions.conf                 ← dialplan Asterisk [from-zadarma] → Stasis(manolo-ari)
-│   ├── deploy.sh                       ← instala dependencias en VPS
-│   ├── deploy_modo3.sh                 ← despliega manolo_agi.py (ruta legacy)
-│   ├── install_service.sh              ← registra systemd service
-│   └── asterisk-control-api.service   ← systemd unit para control_api
-│
-├── webhook-server.js                   ← stub TwiML puerto 3000 (Twilio no activo)
-├── CLAUDE.md                           ← contexto técnico completo del proyecto
-└── App.tsx
+│   ├── screens/        ← pantallas (Dashboard, Historial, Conversación, Gestionar números…)
+│   ├── components/     ← hoja "Consultar"
+│   ├── services/       ← BackendSyncService (API del servidor), SQLite, módulos nativos
+│   └── utils/          ← lógica pura con tests (historial, conversaciones, fuentes de "Consultar"…)
+├── vps_backend/        ← servidor: manolo_ari.py, control_api.py, timers y sus tests
+├── docs/
+│   ├── specs/          ← especificaciones de cada función
+│   ├── decisions.md    ← decisiones de arquitectura (ADR)
+│   ├── runbooks/       ← despliegue, pruebas, token, email
+│   └── ideas-descartadas.md
+├── CLAUDE.md           ← contexto técnico completo
+└── HISTORIAL.md        ← lo resuelto y por qué
 ```
 
 ---
 
 ## Documentación técnica
 
-El fichero [CLAUDE.md](CLAUDE.md) contiene la documentación técnica completa:
-arquitectura detallada, deuda técnica conocida, valores hardcodeados, comandos de desarrollo y mantenimiento, configuración VPS y bugs históricos resueltos.
+- **[CLAUDE.md](CLAUDE.md):** arquitectura detallada, variables de entorno, comandos, reglas de trabajo, deuda técnica y roadmap.
+- **[HISTORIAL.md](HISTORIAL.md):** lo resuelto y por qué se hizo así.
+- **[docs/specs/](docs/specs/):** especificación de cada función.
+- **[docs/decisions.md](docs/decisions.md):** decisiones de arquitectura.
 
 ---
 

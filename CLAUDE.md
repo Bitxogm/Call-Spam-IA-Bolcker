@@ -46,8 +46,8 @@ Asterisk [from-zadarma]
 ```
 
 - **Plan B del Modo 3** (si cae TTS, Groq o Deepgram) y **healthcheck** cada 6 h con aviso por email: `.claude/rules/vps-backend.md`.
-- **Lista negra externa** (fase 1 en producción desde el 29/11/2026, la app aún no la usa). ⚠️ **TelefonoSpam la bloquea desde el 05/12/2026** (Cloudflare): no se evade, el scraper queda en `bloqueada` y la fase 2 se pospone (ADR-002). `listas_externas.py` + `manolo-listas.timer` a diario, `listas.db`, `GET /blacklist`. Spec `docs/specs/lista-negra-externa.md`, ADR-001 en `docs/decisions.md`; endpoints y variables `LISTAS_*` en `.claude/rules/vps-backend.md`.
-- **"Consultar" del historial:** dato del Registro de Numeración de la CNMC (`numeracion.py` + `manolo-numeracion.timer`, `GET /consulta/<n>`, sin enviar el número a nadie) y enlaces a tellows, ListaSpam, spamcalls y Google en el navegador del usuario. Spec `docs/specs/consultar.md`.
+- **Lista negra externa** (fase 1 en producción desde el 29/11/2026, la app aún no la usa). Recoge las denuncias recientes de TelefonoSpam; el ranking (`/top-spam`) devuelve 0 números desde el 05/12 (causa sin determinar) y es secundario. Los bloqueos se detectan y se respetan, nunca se evaden (ADR-002). `listas_externas.py` + `manolo-listas.timer` a diario, `listas.db`, `GET /blacklist`. Spec `docs/specs/lista-negra-externa.md`, ADR-001 en `docs/decisions.md`; endpoints y variables `LISTAS_*` en `.claude/rules/vps-backend.md`.
+- **"Consultar" del historial** (en producción desde el 06/12/2026): dato del Registro de Numeración de la CNMC (`numeracion.py` + `manolo-numeracion.timer`, `GET /consulta/<n>`, sin enviar el número a nadie) y enlaces a tellows, ListaSpam, spamcalls y Google en el navegador del usuario. Spec `docs/specs/consultar.md`.
 - **API de control:** `control_api.py` en `https://manolo.bitxodev.com` (Cloudflare → NPM → Flask en el bridge Docker). El 5000 **no** se abre a Internet. Endpoints, exposición y lección 4: `.claude/rules/vps-backend.md`.
 - ⚠️ **Problema conocido, LaLiga:** durante los partidos los operadores bloquean IPs de Cloudflare y el móvil no llega a la API (el Historial avisa "Servidor: sin respuesta en 5 s"). **Los cambios de modo tampoco llegan**, y fallan sin avisar. Se usa VPN esos días. Cloudflare se queda: oculta la IP del VPS y aplica el rate limit, también a las otras apps del dominio.
 - **Mensaje fijo:** `/usr/share/asterisk/sounds/es` y `lang='es'` explícito: `.claude/rules/vps-backend.md`.
@@ -172,7 +172,7 @@ Estado del desvío en el operador: marcar `*#67#` en el teclado del teléfono.
 
 - [ ] **Residuos IVR on-device:** `IVRAudioPlayer.java` (referenciado en `CallAccessibilityService`) e `IVRMessageHelper.java` (en `CallStateReceiver`). Ya no reproducen nada porque el MP3 no se genera, pero compilan. Borrarlos exige limpiar esas 3 referencias primero.
 - [ ] **6 permisos residuales en `AndroidManifest.xml`:** `BIND_INCALL_SERVICE`, `BIND_TELECOM_CONNECTION_SERVICE`, `CONTROL_INCALL_EXPERIENCE`, `MODIFY_AUDIO_SETTINGS`, `MODIFY_PHONE_STATE`, `MODIFY_AUDIO_ROUTING`. Los services que los usaban (`SpamCallService`, `DialerActivity`, `InCallActivity`) ya no están en el manifest: los permisos asustan al usuario sin aportar nada.
-- [ ] **Cobertura de tests mínima.** Vitest (100 casos): historial, conversaciones, lista negra, `BackendSyncService`, permisos, logs, sello. `unittest` (237, con Flask): plan B, voces, personajes, healthcheck, lista externa, conversaciones, topes de escucha. JUnit (27): prefijo 400, notificaciones, logs. Sin cobertura: el resto de la capa de llamadas (Java), parte de `manolo_ari.py` y `control_api.py`. JUnit/Robolectric sobre Expo es caro y no habría cazado ninguno de los fallos reales (lección 2, el deadlock ARI, el Modo 2 con Manolo), que salen en dispositivo: la regla 5 sigue siendo el gate.
+- [ ] **Cobertura de tests mínima.** Vitest (118 casos): historial, conversaciones, "Consultar", lista negra, `BackendSyncService`, permisos, logs, sello. `unittest` (275, con Flask): plan B, voces, personajes, healthcheck, lista externa, conversaciones, registro de la CNMC, topes de escucha. JUnit (27): prefijo 400, notificaciones, logs. Sin cobertura: el resto de la capa de llamadas (Java), parte de `manolo_ari.py` y `control_api.py`. JUnit/Robolectric sobre Expo es caro y no habría cazado ninguno de los fallos reales (lección 2, el deadlock ARI, el Modo 2 con Manolo), que salen en dispositivo: la regla 5 sigue siendo el gate.
 - [ ] **Latencia por turno a medio instrumentar.** El TTS ya deja `TTS Cartesia: N ms` / `TTS Edge: N ms` en el log; STT, LLM y el total del turno siguen sin medirse.
 - [ ] **`scripts/check-secrets.sh` no es fiable como gate.** Marca como "posible secreto" el texto de este fichero que describe el problema, referencias a `process.env.EXPO_PUBLIC_*` y nombres de variable. Y falla con `/dev/tty: No such device or address` en entornos no interactivos, cayendo a modo advertencia sin bloquear.
 
@@ -192,6 +192,11 @@ En orden de prioridad; el detalle está en la sección 7.
 6. **Limpiar residuos IVR** y después los 6 permisos del manifest.
 7. **Arreglar o retirar `scripts/check-secrets.sh`.**
 8. **Orden del flujo de verificación: que los contactos ganen a los premium.** En `CallScreeningServiceImpl.shouldShowNotification()` el orden real es blacklist → oculto/privado → prefijos premium y call center → contactos → prefijo 400 → Modo Radical, así que un contacto con un 900 se bloquea. La pantalla "Flujo de Verificación" (`WhitelistScreen`) dibuja otro orden. Mover los premium detrás de contactos y corregir la pantalla; toca el núcleo de decisión de spam, así que prueba en dispositivo.
+
+### Pendiente de revisar
+
+- [ ] **Lista negra externa, fase 2 (la app).** Revisar una semana de datos de `listas.db` (desde el 29/11/2026) y decidir: umbral de 10 denuncias (a 06/12 hay 0 activos nuevos, casi todo con 1-3), si TelefonoSpam sirve de fuente y qué hacer con `/top-spam`. Spec `docs/specs/lista-negra-externa.md`.
+- [ ] **"Consultar": comprobar en el móvil las URLs de ListaSpam y spamcalls** (`src/utils/fuentesConsulta.ts`).
 
 ### Próxima ronda — Manolo
 

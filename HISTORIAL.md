@@ -62,6 +62,20 @@ documento nació para que ese conocimiento no se perdiera.
 
 ## Roadmap completado
 
+- ~~**"Consultar" con varias fuentes**~~ ✅ **6 dic. 2026.** El botón del historial abre una hoja con dos partes:
+  - **una tarjeta con el Registro de Numeración de la CNMC:** datos abiertos que el servidor descarga una vez al día, si han cambiado (`numeracion.py`, `manolo-numeracion.timer`, `GET /consulta/<n>`). Dice el tipo (móvil, fijo con provincia, 806, 400, VoIP 51) y el operador asignado, y avisa si el rango no consta asignado. El número no sale del servidor;
+  - **cuatro enlaces que se abren en el navegador del usuario:** tellows, ListaSpam, spamcalls y Google.
+  
+  Aviso de privacidad la primera vez. TelefonoSpam y QuiénLlama se dejaron fuera, también como enlace, porque publican los números buscados. Fuentes descartadas y motivo: `docs/ideas-descartadas.md`. Spec `docs/specs/consultar.md`.
+
+- ~~**Lista negra externa, fase 1 (solo servidor)**~~ ✅ **29 nov. 2026**, ajustes hasta el 6 dic.
+  - **Qué hace:** el scraper diario de TelefonoSpam (`listas_externas.py`), los números atendidos por los personajes y `GET /blacklist`, sin que la app la use todavía.
+  - **Ajustes:**
+    - lo que se añade a "nunca bloquear" sale de la lista aunque ya estuviera activo (29/11);
+    - los bloqueos se detectan y se respetan, sin evadirlos (ADR-002);
+    - un fallo de `/top-spam` ya no aborta la ejecución (6/12).
+  - **Estado a 6/12:** las denuncias recientes funcionan, pero el ranking devuelve 0 números. Hay 0 activos nuevos por el umbral de 10 denuncias. La fase 2 sigue pendiente de revisar (roadmap de `CLAUDE.md`).
+
 - ~~**Conversación de cada llamada en la app**~~ ✅ **3 dic. 2026.** El servidor guarda en texto lo que oyó y dijo quien llamó (saludo, respuestas, despedida, silencios y saltos del plan B), un JSON por llamada que se borra a los 30 días; la app lo enseña en burbujas desde el botón "💬 Conversación" del historial. journald limitado a 30 días, porque el log guarda lo que dice el llamante. Probado en el Note 20. Spec `docs/specs/conversaciones.md`.
 
   Ajustes de la prueba: con una radio de fondo la escucha tardaba 40 s en cerrarse y el personaje no colgaba (el ruido supera el umbral de voz y casi nunca cuenta un silencio): tope de 15 s por escucha y despedida a los 20 s sin palabras reales. La despedida se repetía si la interrumpías: ahora suena una vez, sin barge-in, y cuelga al terminar. Y una línea `STT Deepgram` por turno en vez de dos.
