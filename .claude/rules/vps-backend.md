@@ -13,6 +13,7 @@ paths: ["vps_backend/**"]
 - `GET /call_log` — últimas 50 llamadas atendidas por el servidor, ordenadas por `timestamp_inicio` desc. Las escribe `manolo_ari.py` en `<BRIDGE_DIR>/call_log.json`; las consume `CallHistoryScreen` vía `BackendSyncService.getCallLog()`
 - `GET /call_log/<id>/conversacion` — lo que oyó y dijo quien llamó (Modo 3). 200 con la conversación; en Modo 2, 200 con `turnos: []`; 400 si el id no vale; 404 con `motivo`: `en_curso`, `sin_conversacion` o `caducada`. `DELETE /call_log` borra también todas las conversaciones
 - `GET /blacklist` — lista negra externa: `estado` del scraper (`ok`, `bloqueada`, `web_cambiada`, `sin_datos`, `error_red`) y los números activos, sin los de "nunca bloquear". Siempre trae la última lista buena
+- `GET /consulta/<numero>` — para el botón "Consultar": lista de fuentes que permiten acceso automático, cada una con su `estado` (`ok`, `no_consta`, `sin_datos`, `bloqueada`, `error`). Hoy solo la CNMC, consultada en local (`numeracion.db`): ningún número sale del servidor. 400 si no son 9 dígitos
 - `POST /blacklist/propios` — body `{"numero", "origen": "pasar_y_bloquear"}`; 400 si no vale, 409 si está en "nunca bloquear"
 
 ## Lista negra externa (`listas_externas.py`)
@@ -24,6 +25,13 @@ paths: ["vps_backend/**"]
 - Datos en `<BRIDGE_DIR>/listas.db` (SQLite, WAL) y `listas_state.json`; teléfonos personales en `nunca_bloquear.local.txt`. Ninguno se versiona
 - Umbrales en el `.env`: `LISTAS_MIN_DENUNCIAS` (10), `LISTAS_MAX_DIAS` (30), `LISTAS_MAX_FIABLE` (0.10), `LISTAS_CADUCIDAD_DIAS` (60)
 - El healthcheck solo avisa de `sin_datos` (3 días sin una ejecución buena); `bloqueada` y `web_cambiada` los avisa el propio scraper
+
+## Registro de Numeración de la CNMC (`numeracion.py`)
+
+- `manolo-numeracion.timer` a las 05:15 (+30 min al azar): descarga `bd-num.zip` (datos abiertos, unos 120 KB) **solo si ha cambiado** (`If-Modified-Since`), con el User-Agent honesto y un solo intento. Carga los rangos en `<BRIDGE_DIR>/numeracion.db` en una tabla nueva y la cambia al final: una carga mala nunca la deja vacía
+- Formato: un `.txt` por tipo, ISO-8859-1, `#` de separador, columnas distintas en cada fichero (detalle en la spec `consultar.md`). Solo trae rangos con titular: lo que no aparece está libre (`no_consta`)
+- Si la CNMC bloquea: `bloqueada`, sin evadir (ADR-002), datos anteriores y email una vez. El healthcheck ("Numeración CNMC") avisa con datos de más de 7 días
+- ⚠️ No usar las APIs internas de su web (`/api/numeracion/...`, `/api/portabilidad/...`): no son un servicio publicado y la portabilidad va con CAPTCHA
 
 ## Conversaciones (`conversaciones.py`)
 
