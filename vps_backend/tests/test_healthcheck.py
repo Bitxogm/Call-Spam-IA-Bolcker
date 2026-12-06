@@ -95,7 +95,7 @@ class Comprobaciones(unittest.IsolatedAsyncioTestCase):
         with patch.object(m, 'TTS_PROVIDER', 'edge'), patch.object(m, 'PERSONAJE', 'manolo'):
             self.assertEqual(set(hc.construir_checks()), {
                 'TTS', 'Groq', 'Deepgram', 'servicio asterisk',
-                'servicio manolo_ari', 'servicio asterisk-control-api', 'Lista externa',
+                'servicio manolo_ari', 'servicio asterisk-control-api', 'Lista externa', 'Numeración CNMC',
             })
 
     async def test_lista_externa_solo_falla_sin_datos(self):

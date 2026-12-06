@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import manolo_ari  # noqa: E402  (importarlo no arranca el servidor ARI)
 import listas_externas  # noqa: E402
+import numeracion  # noqa: E402
 
 STATE_PATH = '/root/ai_bridge/healthcheck_state.json'
 SAMPLE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'healthcheck_sample.wav')
@@ -178,6 +179,15 @@ async def check_lista_externa():
                            else 'nunca ha terminado bien (¿está activo manolo-listas.timer?)')
 
 
+async def check_numeracion():
+    """Datos de la CNMC para "Consultar": falla si no hay o tienen más de 7 días."""
+    state = numeracion.load_state()
+    if not numeracion.datos_al_dia(state, datetime.now(timezone.utc)):
+        ultima = state.get('ultima_ok')
+        raise RuntimeError(f'sin datos buenos desde {ultima}' if ultima
+                           else 'nunca se ha descargado (¿está activo manolo-numeracion.timer?)')
+
+
 def construir_checks():
     checks = {
         'TTS': check_tts,
@@ -202,6 +212,7 @@ def construir_checks():
         checks['ElevenLabs: saldo bajo'] = check_elevenlabs_saldo(estado_el)
         checks['ElevenLabs: sin créditos'] = check_elevenlabs_creditos(estado_el)
     checks['Lista externa'] = check_lista_externa
+    checks['Numeración CNMC'] = check_numeracion
     checks.update({f'servicio {s}': check_service(s) for s in SERVICES})
     return checks
 

@@ -6,6 +6,7 @@ from functools import wraps
 
 import listas_externas   # solo librería estándar: lista negra externa (GET /blacklist)
 import conversaciones    # solo librería estándar: conversación de cada llamada del Modo 3
+import numeracion        # solo librería estándar: Registro de Numeración de la CNMC
 
 app = Flask(__name__)
 STATE_FILE = 'current_mode.json'
@@ -158,6 +159,24 @@ def blacklist_propios():
         return jsonify({'status': 'error', 'message': str(e)}), 400
     print(f"🚫 Añadido a la lista propia: {numero}")
     return jsonify({'status': 'success', 'numero': numero}), 200
+
+
+@app.route('/consulta/<numero>', methods=['GET'])
+@requiere_token
+def consulta(numero):
+    """Lo que dicen del número las fuentes que permiten acceso automático (spec consultar).
+    Cada fuente por separado: si una falla, las demás siguen."""
+    normalizado = listas_externas.normalizar(numero)
+    if len(normalizado) != 9:
+        return jsonify({'status': 'error', 'message': 'el número tiene que tener 9 dígitos'}), 400
+    fuentes = []
+    for consultar in (numeracion.consultar,):
+        try:
+            fuentes.append(consultar(normalizado))
+        except Exception as e:   # consultar() ya no lanza; esto es la red de seguridad
+            print(f"❌ Error en una fuente de /consulta: {e}")
+            fuentes.append({'fuente': getattr(consultar, '__module__', '?'), 'estado': 'error'})
+    return jsonify({'numero': normalizado, 'fuentes': fuentes}), 200
 
 
 if __name__ == '__main__':

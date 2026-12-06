@@ -1,0 +1,11 @@
+[Unit]
+Description=Registro de Numeración de la CNMC una vez al día (para "Consultar")
+
+[Timer]
+OnCalendar=*-*-* 05:15:00
+RandomizedDelaySec=30min
+# Si el VPS estaba apagado a la hora, lo lanza al arrancar
+Persistent=true
+
+[Install]
+WantedBy=timers.target
