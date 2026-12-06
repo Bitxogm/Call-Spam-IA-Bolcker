@@ -1,7 +1,11 @@
 # Spec — Lista negra externa (TelefonoSpam + datos propios)
 
 > Estado: **revisada el 29/11/2026**; fase 1 en producción.
-> **Desde el 05/12/2026 TelefonoSpam bloquea el acceso automático** (verificación de Cloudflare). No se evade: el scraper queda en `bloqueada` y lo vuelve a mirar una vez cada 7 días. **La fase 2 queda pospuesta** hasta tener otra fuente gratuita con acceso permitido (ADR-002 en `docs/decisions.md`).
+> **Estado real (06/12/2026):** fase 1 en producción.
+> - Las denuncias recientes (`/ultimos-comentarios`) se recogen cada día.
+> - El ranking (`/top-spam`) devuelve 0 números desde el 05/12: un bloqueo o un cambio de formato, con la causa sin determinar. Es fuente secundaria y su fallo no aborta nada.
+> - **0 activos nuevos:** casi todos los números recientes tienen 1-3 denuncias, frente al umbral de 10.
+> - **Fase 2 pendiente de revisar tras una semana de datos.** El scraper detecta los bloqueos y los respeta; nunca los evade (ADR-002).
 > Datos de la fuente comprobados ese día con `curl` (sección 2). ADR: `docs/decisions.md`, ADR-001.
 
 ## 1. Objetivo
@@ -18,7 +22,7 @@ Los números externos llegan al teléfono por `GET /blacklist`. Allí van a una 
 | Fase | Qué | Cuándo |
 | --- | --- | --- |
 | **1 — servidor** | Scraper, `listas.db`, `GET /blacklist` (con `estado`), `POST /blacklist/propios`, timer de systemd, check en el healthcheck y emails | Ahora. Se deja **una semana** recogiendo números **sin bloquear nada**: la app no la consulta todavía |
-| **2 — app** | Sincronización, lista separada, "Gestionar números", avisos en pantalla y el nuevo orden de decisión en Java | **Pospuesta** (ADR-002): TelefonoSpam bloquea el acceso automático desde el 05/12/2026 |
+| **2 — app** | Sincronización, lista separada, "Gestionar números", avisos en pantalla y el nuevo orden de decisión en Java | **Pendiente:** se decide tras revisar una semana de datos (umbrales y si la fuente da números útiles) |
 
 ### Fuera de alcance
 
@@ -323,7 +327,7 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 | --- | --- |
 | **Números suplantados:** el spam usa números de personas reales | 10 denuncias recientes, caducidad de 60 días, los contactos ganan, botón de quitar |
 | **La web cambia el HTML** y el parser devuelve basura o nada | `web_cambiada` con email; la caducidad no corre ese día |
-| **Cloudflare de TelefonoSpam empieza a pedir un challenge** | **Pasó el 05/12/2026.** `bloqueada` 7 días con email, **sin disfrazarse de navegador**; una sola petición por semana para ver si se levanta. La fuente se da por perdida mientras dure (ADR-002) |
+| **TelefonoSpam bloquea o cambia una página** | Desde el 05/12/2026 `/top-spam` devuelve 0 números (causa sin determinar). Es secundaria: su fallo no aborta. Ante un bloqueo, `bloqueada` 7 días con email, **sin disfrazarse de navegador** (ADR-002) |
 | **Derecho sobre la base de datos** | Extracción pequeña y no sustancial, sin republicar |
 | **Datos personales** (números de particulares, nombres en comentarios) | Solo el número y los contadores; la lista solo sale por la API con token |
 | **Desvío "si está ocupado"** mete llamadas legítimas en "atendidas" | Umbral de 2 días, etiqueta propia; riesgo asumido (sección 9) |
@@ -346,7 +350,7 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 
 **Fase 1:**
 
-1. Desplegar el scraper, la API y el timer (`DEPLOY-AAAAMMDD.md`).
+1. Desplegar el scraper, la API y el timer (`docs/runbooks/despliegue-vps.md`).
 2. Lanzar una ejecución a mano y revisar el log, `GET /blacklist` y `listas.db`.
 3. Durante la semana: revisar a diario qué números entran y por qué.
 

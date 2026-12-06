@@ -37,29 +37,32 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 - Hay dos listas que mantener, y un test tiene que garantizar que la externa nunca se cuela en la manual.
 - Toca el núcleo de decisión en Java: función pura con JUnit y prueba en el dispositivo.
 
-## ADR-002 — TelefonoSpam bloquea el acceso automático: no se evade y la fase 2 se pospone
+## ADR-002 — Los bloqueos de una fuente se detectan y se respetan; nunca se evaden
 
-**Fecha:** 06/12/2026 · **Estado:** aceptada · **Spec:** `docs/specs/lista-negra-externa.md`
+**Fecha:** 06/12/2026 (corregida el mismo día) · **Estado:** aceptada · **Spec:** `docs/specs/lista-negra-externa.md`
 
 ### Contexto
 
-- Desde el **05/12/2026** TelefonoSpam responde a las peticiones del scraper con la verificación de Cloudflare (403 y "Just a moment…" / "Un momento…") en `/ultimos-comentarios` y `/top-spam`.
-- Es su decisión sobre el acceso automático: el `robots.txt` lo permitía, pero el sitio ha decidido filtrarlo.
-- La lista externa era la única fuente de la fase 2 (la app), y el objetivo de la semana de prueba era ver qué números recogía.
+- Desde el **05/12/2026** el ranking de TelefonoSpam (`/top-spam`) devuelve 0 números al scraper.
+  - **La causa no está determinada:** puede ser un bloqueo (Cloudflare respondió con su verificación en una prueba manual) o un cambio de formato de la página.
+- **`/ultimos-comentarios`, la fuente principal, sigue funcionando.** El scraper recoge las denuncias recientes cada día.
+- Antes de este cambio, un fallo de `/top-spam` abortaba toda la ejecución. Una verificación de Cloudflare servida con 200 y en español ("Un momento…") se leía como `web_cambiada` y no como bloqueo.
 
 ### Decisión
 
-- **No se evade el bloqueo.** Ni otro User-Agent, ni cabeceras falsas, ni `cloudscraper`, navegadores sin cabeza o proxies. Un test lo vigila.
-- El scraper queda en el estado `bloqueada`:
-  - no hace ni una petición más ese día;
-  - se pausa 7 días y avisa por email una sola vez;
-  - pasada la pausa, hace **una** petición (`robots.txt`) para ver si sigue igual.
-- Los números ya guardados se quedan, pero no caducan mientras no haya una ejecución buena. `GET /blacklist` los sigue devolviendo con `estado: "bloqueada"`.
-- **La fase 2 (la app) se pospone** hasta tener otra fuente gratuita con acceso automático permitido de forma expresa: una API pública, una exportación o un permiso del operador.
+- **Nunca se evade un bloqueo:** ni otro User-Agent, ni cabeceras falsas, ni `cloudscraper`, navegadores sin cabeza o proxies. Un test lo vigila.
+- **El scraper detecta los bloqueos y los respeta:**
+  - 403, 429 o 503; la cabecera `cf-mitigated`; la verificación de Cloudflare o un CAPTCHA, en inglés o en español; o un 200 cuya página no es de TelefonoSpam.
+  - Ante un bloqueo, estado `bloqueada`: no hace ni una petición más ese día, se pausa 7 días y avisa por email una sola vez. La unit sale con código 0.
+- **`/top-spam` pasa a ser fuente secundaria:**
+  - si falla por error o porque la página llega sin números, la ejecución sigue con los comentarios;
+  - si lo que da es un bloqueo, se guarda lo ya leído y se para.
+- **La misma política vale para cualquier otra fuente automática,** como el Registro de la CNMC de "Consultar" (`numeracion.py`).
 
 ### Consecuencias
 
-- La lista externa deja de crecer. Las fuentes propias (`atendida` y `pasar_y_bloquear`) siguen funcionando, porque no dependen de la web.
-- El timer y el código se quedan en el VPS. Si TelefonoSpam levanta el bloqueo, el scraper vuelve solo y manda el email de "vuelve a funcionar".
-- Cada semana hay una petición a TelefonoSpam. Si se quiere cero, se desactiva el timer: `systemctl disable --now manolo-listas.timer`.
-- Antes de retomar la fase 2 hay que revisar esta spec con la fuente nueva: sus condiciones, su `robots.txt` y los datos que da.
+- La lista externa sigue creciendo con las denuncias recientes. El ranking no aporta mientras falle.
+- **La fase 2 (la app) no se pospone por esto.** Sigue pendiente de revisar tras una semana de datos.
+  - A 06/12/2026 hay 0 activos nuevos: casi todos los números de las denuncias recientes tienen 1-3 denuncias, frente al umbral de 10.
+  - Esa revisión decidirá si el umbral o la fuente sirven.
+- Si TelefonoSpam bloquea también los comentarios, la lista deja de crecer y lo dice: estado `bloqueada` en `GET /blacklist` y un email. Las fuentes propias (`atendida`, `pasar_y_bloquear`) siguen.

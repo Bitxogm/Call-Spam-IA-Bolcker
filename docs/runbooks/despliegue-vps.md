@@ -10,6 +10,23 @@ los ficheros a nombre del usuario).
 Notación: **[local]** = máquina de desarrollo, desde la raíz del repo · **[VPS]** = sesión SSH.
 Ajusta la lista de ficheros a los que cambien en cada despliegue.
 
+**Cada despliegue tiene su propio `DEPLOY-AAAAMMDD.md`** con los comandos exactos, los valores reales y las huellas (`sha256sum`) de cada fichero.
+- No se versionan, porque llevan la IP y el usuario.
+- Solo se deja el último en la raíz del repo; los anteriores se archivan fuera del repo.
+
+**Qué reiniciar según lo que cambie:**
+
+| Cambia | Reiniciar |
+| --- | --- |
+| `manolo_ari.py`, `personas/*.txt` | `manolo_ari`, sin llamadas en curso (sección 7) |
+| `control_api.py`, o algo que importa: `listas_externas.py`, `conversaciones.py`, `numeracion.py` | `asterisk-control-api`. No corta llamadas |
+| `healthcheck.py`, `listas_externas.py`, `numeracion.py` | Nada: los lanza su timer. Para probar, `sudo systemctl start` de su `.service` |
+| Una unidad `.service` o `.timer` | `sudo systemctl daemon-reload` y, si es nueva, `enable --now` del timer (sección 6) |
+
+**Timers:** `manolo-healthcheck` (cada 6 h), `manolo-listas` (04:30) y `manolo-numeracion` (05:15).
+
+**Datos que no se sobrescriben al desplegar,** porque los genera el servidor: `call_log.json`, `conversaciones/`, `listas.db`, `numeracion.db` y los `*_state.json`.
+
 ---
 
 ## 1. Copia de seguridad
@@ -84,7 +101,7 @@ sudo nano /root/ai_bridge/.env
 sudo chmod 600 /root/ai_bridge/.env
 ```
 
-## 6. Timer del healthcheck
+## 6. Timers (ejemplo: el del healthcheck)
 
 [VPS] Lee las unidades nuevas o cambiadas:
 ```bash

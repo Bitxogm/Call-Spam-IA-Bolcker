@@ -19,7 +19,7 @@ paths: ["vps_backend/**"]
 ## Lista negra externa (`listas_externas.py`)
 
 - `manolo-listas.timer` a las 04:30 (+30 min al azar). Robots, `/ultimos-comentarios`, `/top-spam` y hasta 30 fichas de TelefonoSpam, con 10 s de pausa y sin reintentos. Ante 403, 429, 503, verificación de Cloudflare o CAPTCHA: `bloqueada`, ni una petición más ese día, pausa de 7 días, email y salida 0. **Nunca se evade** (ni User-Agent, ni cabeceras, ni `cloudscraper`). `/top-spam` es secundaria: si falla, se sigue con los comentarios
-- ⚠️ **TelefonoSpam bloquea el acceso automático desde el 05/12/2026.** Fase 2 pospuesta (ADR-002)
+- ⚠️ **Desde el 05/12/2026 `/top-spam` devuelve 0 números** (bloqueo o cambio de formato, causa sin determinar); `/ultimos-comentarios` funciona. Fase 2 pendiente de revisar tras una semana de datos (ADR-002)
 - ⚠️ Cloudflare traduce su verificación ("Un momento…" con `Accept-Language: es`): por eso un 200 cuya página no lleva "TelefonoSpam" cuenta como bloqueo, no como `web_cambiada`
 - ⚠️ Las páginas normales de TelefonoSpam ya cargan `/cdn-cgi/challenge-platform/scripts/jsd/`: "challenge" a secas no es un bloqueo
 - Datos en `<BRIDGE_DIR>/listas.db` (SQLite, WAL) y `listas_state.json`; teléfonos personales en `nunca_bloquear.local.txt`. Ninguno se versiona
