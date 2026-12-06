@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   RefreshControl,
   Alert,
-  Linking,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import CallHistoryService from '../services/CallHistoryService';
@@ -16,10 +15,14 @@ import backendSyncService from '../services/BackendSyncService';
 import { fusionarHistorialSeguro, formatearLocal, HistoryRow } from '../utils/historial';
 import { blacklistService } from '../services/BlacklistService';
 import { databaseService } from '../services/DataBaseService';
+import ConsultarHoja from '../components/ConsultarHoja';
+import { numeroConsultable } from '../utils/fuentesConsulta';
 
 const CallHistoryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
   const [history, setHistory] = useState<HistoryRow[]>([]);
+  // Número (9 dígitos) de la hoja "Consultar" abierta; null = cerrada
+  const [consultando, setConsultando] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [totalCalls, setTotalCalls] = useState(0);
   // Errores de la última carga, en pantalla: se ven sin conectar el móvil por cable
@@ -291,12 +294,14 @@ const CallHistoryScreen: React.FC = () => {
               </View>
 
               <View style={styles.rowActions}>
-                <TouchableOpacity
-                  style={[styles.tellowsButton, styles.rowAction]}
-                  onPress={() => Linking.openURL('https://www.tellows.es/num/' + record.number)}
-                >
-                  <Text style={styles.tellowsButtonText}>🔍 Consultar</Text>
-                </TouchableOpacity>
+                {numeroConsultable(record.number) && (
+                  <TouchableOpacity
+                    style={[styles.tellowsButton, styles.rowAction]}
+                    onPress={() => setConsultando(numeroConsultable(record.number))}
+                  >
+                    <Text style={styles.tellowsButtonText}>🔍 Consultar</Text>
+                  </TouchableOpacity>
+                )}
                 <TouchableOpacity
                   style={[styles.blockButton, styles.rowAction]}
                   onPress={() => handleBlock(record.number)}
@@ -319,6 +324,8 @@ const CallHistoryScreen: React.FC = () => {
           ))
         )}
       </ScrollView>
+
+      <ConsultarHoja numero={consultando} onClose={() => setConsultando(null)} />
     </View>
   );
 };

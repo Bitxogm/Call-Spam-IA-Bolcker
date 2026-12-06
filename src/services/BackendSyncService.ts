@@ -79,6 +79,27 @@ export type ResultadoConversacion =
 
 const MOTIVOS_DEL_SERVIDOR: MotivoSinConversacion[] = ['en_curso', 'sin_conversacion', 'caducada'];
 
+/** Una fuente de GET /consulta/<n> (docs/specs/consultar.md, sección 3.4). */
+export interface FuenteConsulta {
+  fuente: string;
+  nombre?: string;
+  estado: 'ok' | 'no_consta' | 'sin_datos' | 'bloqueada' | 'error' | string;
+  datos?: {
+    tipo: string;
+    operador: string | null;
+    situacion: string | null;
+    prefijo: string;
+    aviso: 'tarificacion_adicional' | 'llamadas_comerciales' | 'libre_con_portados' | null;
+  } | null;
+  fecha_datos?: string | null;
+}
+
+export type MotivoSinConsulta = 'sin_red' | 'token' | 'error';
+
+export type ResultadoConsulta =
+  | { ok: true; datos: { numero: string; fuentes: FuenteConsulta[] } }
+  | { ok: false; motivo: MotivoSinConsulta; detalle?: string };
+
 class BackendSyncService {
   /**
    * Sincroniza el modo activo con el servidor Asterisk
@@ -189,6 +210,37 @@ class BackendSyncService {
     } catch (error: any) {
       // Timeout o sin red: lo normal durante los bloqueos de LaLiga
       console.error('❌ Error obteniendo la conversación:', error?.name ?? error);
+      return { ok: false, motivo: 'sin_red', detalle: error?.name === 'AbortError' ? 'sin respuesta en 5 s' : undefined };
+    }
+  };
+
+  /** Lo que dicen del número las fuentes del servidor (GET /consulta/<n>). Nunca lista vacía en silencio. */
+  getConsulta = async (numero: string): Promise<ResultadoConsulta> => {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+
+      const response = await fetch(`${BASE_URL}/consulta/${encodeURIComponent(numero)}`, {
+        headers: headers(),
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      if (response.status === 401) {
+        avisarSi401(response.status, '/consulta/<n>');
+        return { ok: false, motivo: 'token' };
+      }
+      if (!response.ok) {
+        return { ok: false, motivo: 'error', detalle: `HTTP ${response.status}` };
+      }
+      const datos = await response.json();
+      if (!datos || !Array.isArray(datos.fuentes)) {
+        return { ok: false, motivo: 'error', detalle: 'la respuesta no trae las fuentes' };
+      }
+      return { ok: true, datos };
+    } catch (error: any) {
+      console.error('❌ Error en /consulta:', error?.name ?? error);
       return { ok: false, motivo: 'sin_red', detalle: error?.name === 'AbortError' ? 'sin respuesta en 5 s' : undefined };
     }
   };

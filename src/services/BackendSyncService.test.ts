@@ -127,6 +127,33 @@ describe('getConversacion', () => {
   });
 });
 
+describe('getConsulta', () => {
+  const datos = { numero: '600000565', fuentes: [{ fuente: 'cnmc_registro', estado: 'ok' }] };
+
+  it('200: las fuentes, pidiendo la ruta con el número y el token', async () => {
+    fetchMock.mockResolvedValue(respuesta(200, datos));
+    await expect(backendSyncService.getConsulta('600000565')).resolves.toEqual({ ok: true, datos });
+    const [url, opciones] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/\/consulta\/600000565$/);
+    expect(opciones.headers['X-API-Key']).toBe(TOKEN);
+  });
+
+  it('401: token; 500 o sin fuentes: error', async () => {
+    fetchMock.mockResolvedValue(respuesta(401));
+    await expect(backendSyncService.getConsulta('x')).resolves.toEqual({ ok: false, motivo: 'token' });
+    fetchMock.mockResolvedValue(respuesta(500));
+    await expect(backendSyncService.getConsulta('x')).resolves.toEqual({ ok: false, motivo: 'error', detalle: 'HTTP 500' });
+    fetchMock.mockResolvedValue(respuesta(200, { numero: 'x' }));
+    await expect(backendSyncService.getConsulta('x')).resolves.toMatchObject({ ok: false, motivo: 'error' });
+  });
+
+  it('sin red o timeout (bloqueo de LaLiga): sin_red', async () => {
+    fetchMock.mockRejectedValue(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    await expect(backendSyncService.getConsulta('x'))
+      .resolves.toEqual({ ok: false, motivo: 'sin_red', detalle: 'sin respuesta en 5 s' });
+  });
+});
+
 describe('clearCallLog', () => {
   it('devuelve true con un 200 y usa el método DELETE', async () => {
     fetchMock.mockResolvedValue(respuesta(200, { status: 'success', borradas: 3 }));
