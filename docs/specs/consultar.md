@@ -1,6 +1,6 @@
 # Spec — "Consultar" con varias fuentes
 
-> Estado: **aprobada el 06/12/2026**, con las decisiones de la sección 9. En implementación.
+> Estado: **en producción desde el 06/12/2026**, con las decisiones de la sección 9. Pendiente de comprobar en el móvil las URLs de ListaSpam y spamcalls.
 > Investigación de las fuentes: 06/12/2026, con un User-Agent honesto y pocas peticiones (sección 2). `bd-num.zip` descargado una vez ese día para ver su formato (sección 3.1).
 
 ## 1. Objetivo
@@ -32,7 +32,7 @@ Que el botón "🔍 Consultar" del historial deje de abrir solo tellows. Tendrá
 | **ListaSpam** | Denuncias | **No** | Bloquea a los clientes que no son un navegador (403 y CAPTCHA) | **Sí:** `https://www.listaspam.com/busca.php?Telefono=<n>`. **Por comprobar en el móvil** |
 | **spamcalls.net** | Denuncias | **No consta** | `robots.txt` lo permite, pero no hay condiciones que lo autoricen de forma expresa | **Sí:** `https://spamcalls.net/es/num/34<n>`. **Por comprobar** el prefijo 34 |
 | **Google** | Resultados web | **No** | Su `robots.txt` prohíbe `/search` a los robots | **Sí:** `https://www.google.com/search?q=%22<n>%22` (el número entre comillas) |
-| TelefonoSpam | Denuncias | **No** | Cloudflare bloquea desde el 05/12/2026 (ADR-002) | **Fuera** (abajo) |
+| TelefonoSpam | Denuncias | **No** | El scraper de la lista externa respeta sus bloqueos (ADR-002); no autoriza el acceso automático de forma expresa | **Fuera** (abajo) |
 | QuiénLlama | Denuncias | **No** | Sus condiciones (punto 9) prohíben robots sin consentimiento | **Fuera** (abajo) |
 
 `<n>` es el número normalizado: sus últimos 9 dígitos, como `normalizarNumero()`.
