@@ -196,7 +196,6 @@ En orden de prioridad; el detalle está en la sección 7.
 ### Pendiente de revisar
 
 - [ ] **Lista negra externa, fase 2 (la app).** Revisar una semana de datos de `listas.db` (desde el 29/11/2026) y decidir: umbral de 10 denuncias (a 06/12 hay 0 activos nuevos, casi todo con 1-3), si TelefonoSpam sirve de fuente y qué hacer con `/top-spam`. Spec `docs/specs/lista-negra-externa.md`.
-- [ ] **"Consultar": comprobar en el móvil las URLs de ListaSpam y spamcalls** (`src/utils/fuentesConsulta.ts`).
 
 ### Próxima ronda — Manolo
 

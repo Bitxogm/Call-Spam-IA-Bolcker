@@ -19,10 +19,10 @@ export type FuenteNavegador = {
 export const FUENTES_NAVEGADOR: FuenteNavegador[] = [
   { id: 'tellows', nombre: 'tellows', dominio: 'tellows.es',
     url: n => `https://www.tellows.es/num/${n}` },
-  // Por comprobar en el móvil (su bloqueo impidió verificarlo desde fuera)
+  // Verificada en el móvil el 06/12/2026 (desde fuera no se pudo: bloquea a los no navegadores)
   { id: 'listaspam', nombre: 'ListaSpam', dominio: 'listaspam.com',
     url: n => `https://www.listaspam.com/busca.php?Telefono=${n}` },
-  // Por comprobar: el formato con el 34 delante
+  // Verificada en el móvil el 06/12/2026, con el 34 delante
   { id: 'spamcalls', nombre: 'spamcalls', dominio: 'spamcalls.net',
     url: n => `https://spamcalls.net/es/num/34${n}` },
   { id: 'google', nombre: 'Google', dominio: 'google.com',

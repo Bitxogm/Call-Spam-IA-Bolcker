@@ -1,6 +1,6 @@
 # Spec — "Consultar" con varias fuentes
 
-> Estado: **en producción desde el 06/12/2026**, con las decisiones de la sección 9. Pendiente de comprobar en el móvil las URLs de ListaSpam y spamcalls.
+> Estado: **en producción desde el 06/12/2026**, con las decisiones de la sección 9. URLs de ListaSpam y spamcalls verificadas en el móvil el 06/12/2026.
 > Investigación de las fuentes: 06/12/2026, con un User-Agent honesto y pocas peticiones (sección 2). `bd-num.zip` descargado una vez ese día para ver su formato (sección 3.1).
 
 ## 1. Objetivo
@@ -29,8 +29,8 @@ Que el botón "🔍 Consultar" del historial deje de abrir solo tellows. Tendrá
 | **CNMC, Registro de Numeración** (`bd-num.zip`) | Rango, operador asignado, tipo de numeración, provincia | **Sí** | Ver la nota de abajo | — |
 | CNMC, consulta de portabilidad | Operador actual | **No** | CAPTCHA (Cloudflare Turnstile), un número por consulta | Fuera |
 | **tellows.es** | Puntuación y comentarios | **No** | Los datos se sirven por una API de pago o un programa de socios | **Sí:** `https://www.tellows.es/num/<n>` |
-| **ListaSpam** | Denuncias | **No** | Bloquea a los clientes que no son un navegador (403 y CAPTCHA) | **Sí:** `https://www.listaspam.com/busca.php?Telefono=<n>`. **Por comprobar en el móvil** |
-| **spamcalls.net** | Denuncias | **No consta** | `robots.txt` lo permite, pero no hay condiciones que lo autoricen de forma expresa | **Sí:** `https://spamcalls.net/es/num/34<n>`. **Por comprobar** el prefijo 34 |
+| **ListaSpam** | Denuncias | **No** | Bloquea a los clientes que no son un navegador (403 y CAPTCHA) | **Sí:** `https://www.listaspam.com/busca.php?Telefono=<n>`. Verificada en el móvil el 06/12/2026 |
+| **spamcalls.net** | Denuncias | **No consta** | `robots.txt` lo permite, pero no hay condiciones que lo autoricen de forma expresa | **Sí:** `https://spamcalls.net/es/num/34<n>`. Verificada en el móvil el 06/12/2026, con el 34 delante |
 | **Google** | Resultados web | **No** | Su `robots.txt` prohíbe `/search` a los robots | **Sí:** `https://www.google.com/search?q=%22<n>%22` (el número entre comillas) |
 | TelefonoSpam | Denuncias | **No** | El scraper de la lista externa respeta sus bloqueos (ADR-002); no autoriza el acceso automático de forma expresa | **Fuera** (abajo) |
 | QuiénLlama | Denuncias | **No** | Sus condiciones (punto 9) prohíben robots sin consentimiento | **Fuera** (abajo) |
@@ -238,7 +238,7 @@ El destino se ve además en cada botón (el dominio).
 
 **En el dispositivo:**
 
-- **Las URLs "por comprobar":** ListaSpam y spamcalls; ver que abren el número correcto.
+- **Las URLs de ListaSpam y spamcalls:** que abren el número correcto. Verificadas el 06/12/2026.
 - **La hoja con red y sin red** (modo avión).
 - **El aviso de privacidad:** solo la primera vez.
 
