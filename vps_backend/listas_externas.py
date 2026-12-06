@@ -6,8 +6,10 @@ Lo lanza manolo-listas.timer una vez al día. Lee lo mínimo de TelefonoSpam
 con 10 s de pausa), suma los números que atienden los personajes y guarda todo
 en listas.db. control_api.py sirve el resultado en GET /blacklist.
 
-Ante un 403, 429 o CAPTCHA se para 7 días sin reintentar y avisa por email.
-Spec: docs/specs/lista-negra-externa.md · ADR-001 en docs/decisions.md.
+Si TelefonoSpam bloquea el acceso automático (403, 429, 503 o la verificación de
+Cloudflare) se para ese día, se pausa 7 días y avisa por email. Nunca se intenta
+evadir: ni otro User-Agent, ni cabeceras falsas, ni navegadores sin cabeza.
+Spec: docs/specs/lista-negra-externa.md · ADR-001 y ADR-002 en docs/decisions.md.
 
 Solo librería estándar: control_api.py lo importa.
 """
@@ -48,12 +50,21 @@ FUENTE_PROPIA = 'pasar_y_bloquear'
 FUENTE_ATENDIDA = 'atendida'
 FUENTES_QUE_CADUCAN = (FUENTE_WEB, FUENTE_ATENDIDA)   # lo que decides tú no caduca
 
-# Marcas de una página de bloqueo. Ojo: las páginas normales ya cargan
-# /cdn-cgi/challenge-platform/scripts/jsd/…, así que "challenge" a secas no vale.
-MARCAS_BLOQUEO = ('cf-chl-', 'just a moment', '/cdn-cgi/challenge-platform/h/',
-                  'g-recaptcha', 'h-captcha', 'cf-turnstile', 'attention required')
+# Respuestas con las que el sitio dice "no" al acceso automático
+ESTADOS_HTTP_BLOQUEO = (403, 429, 503)
 
-ESTADOS_CON_EMAIL = ('pausado', 'web_cambiada')   # 'sin_datos' lo avisa el healthcheck
+# Marcas de una página de bloqueo. Ojo: las páginas normales ya cargan
+# /cdn-cgi/challenge-platform/scripts/jsd/…, así que "challenge-platform" a secas no vale.
+MARCAS_BLOQUEO = ('cf-chl-', '_cf_chl_opt', 'challenges.cloudflare.com',
+                  '/cdn-cgi/challenge-platform/h/', 'g-recaptcha', 'h-captcha', 'cf-turnstile')
+# Cloudflare traduce la página según Accept-Language: con 'es' el título es "Un momento…"
+TITULO_BLOQUEO = re.compile(r'<title>\s*(just a moment|un momento|attention required|'
+                            r'verificando|access denied|acceso denegado)', re.IGNORECASE)
+# Todas las páginas de TelefonoSpam llevan su nombre (título y pie). Si una
+# respuesta 200 no lo lleva, no es suya: es la verificación de Cloudflare.
+MARCA_DEL_SITIO = 'telefonospam'
+
+ESTADOS_CON_EMAIL = ('bloqueada', 'web_cambiada')   # 'sin_datos' lo avisa el healthcheck
 
 
 def _env_num(nombre, defecto, tipo=float):
@@ -70,7 +81,8 @@ CADUCIDAD_DIAS = _env_num('LISTAS_CADUCIDAD_DIAS', 60, int)
 
 
 class Bloqueo(Exception):
-    """403, 429, CAPTCHA o robots.txt que lo prohíbe: se para 7 días."""
+    """403, 429, 503, verificación de Cloudflare, CAPTCHA o robots.txt que lo prohíbe:
+    se para ese día y 7 más, sin reintentar."""
 
 
 class WebCambiada(Exception):
@@ -228,9 +240,16 @@ def parse_ficha(html, ahora):
     }
 
 
-def es_pagina_de_bloqueo(texto):
-    bajo = (texto or '').lower()
-    return any(marca in bajo for marca in MARCAS_BLOQUEO)
+def es_pagina_de_bloqueo(texto, cabeceras=None):
+    if (cabeceras or {}).get('cf-mitigated', '').lower() == 'challenge':
+        return True
+    texto = texto or ''
+    bajo = texto.lower()
+    return any(marca in bajo for marca in MARCAS_BLOQUEO) or bool(TITULO_BLOQUEO.search(texto))
+
+
+def es_pagina_del_sitio(texto):
+    return MARCA_DEL_SITIO in (texto or '').lower()
 
 
 def evaluar(numero, ficha, nunca, ahora):
@@ -272,13 +291,14 @@ class Cliente:
                                                    'Accept-Language': 'es-ES,es;q=0.9'})
         try:
             with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
-                return r.status, r.read()
+                return r.status, r.read(), {k.lower(): v for k, v in r.headers.items()}
         except urllib.error.HTTPError as e:
             try:
                 cuerpo = e.read()
             except Exception:
                 cuerpo = b''
-            return e.code, cuerpo
+            cabeceras = {k.lower(): v for k, v in (e.headers or {}).items()}
+            return e.code, cuerpo, cabeceras
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             raise ErrorRed(f'{url}: {e}') from e
 
@@ -286,15 +306,23 @@ class Cliente:
         if self.peticiones:
             self.dormir(self.pausa)
         self.peticiones += 1
-        status, cuerpo = self.abrir(BASE_URL + ruta)
+        respuesta = self.abrir(BASE_URL + ruta)
+        status, cuerpo = respuesta[0], respuesta[1]
+        cabeceras = respuesta[2] if len(respuesta) > 2 else {}
         # La web declara ISO-8859-1 y mezcla trozos en UTF-8: latin-1 nunca falla,
         # y todo lo que se busca (números, etiquetas) es ASCII.
-        return status, (cuerpo or b'').decode('latin-1')
+        return status, (cuerpo or b'').decode('latin-1'), cabeceras
+
+    def _comprobar_bloqueo(self, ruta, status, texto, cabeceras):
+        if status in ESTADOS_HTTP_BLOQUEO:
+            raise Bloqueo(f'{status} en {ruta}'
+                          + (' (verificación de Cloudflare)' if es_pagina_de_bloqueo(texto, cabeceras) else ''))
+        if es_pagina_de_bloqueo(texto, cabeceras):
+            raise Bloqueo(f'{status} en {ruta} (verificación de Cloudflare o CAPTCHA)')
 
     def cargar_robots(self):
-        status, texto = self._pedir('/robots.txt')
-        if status in (403, 429) or es_pagina_de_bloqueo(texto):
-            raise Bloqueo(f'{status} en /robots.txt')
+        status, texto, cabeceras = self._pedir('/robots.txt')
+        self._comprobar_bloqueo('/robots.txt', status, texto, cabeceras)
         if status >= 500:
             raise ErrorRed(f'{status} en /robots.txt')
         self.robots = urllib.robotparser.RobotFileParser()
@@ -306,13 +334,15 @@ class Cliente:
             raise RuntimeError('cargar_robots() antes de pedir páginas')
         if not self.robots.can_fetch(UA_TOKEN, BASE_URL + ruta):
             raise Bloqueo(f'robots.txt prohíbe {ruta}')
-        status, texto = self._pedir(ruta)
-        if status in (403, 429) or es_pagina_de_bloqueo(texto):
-            raise Bloqueo(f'{status} en {ruta}' + (' (página de CAPTCHA)' if status == 200 else ''))
+        status, texto, cabeceras = self._pedir(ruta)
+        self._comprobar_bloqueo(ruta, status, texto, cabeceras)
         if status == 404:
             raise NoEncontrada(ruta)
         if status != 200:
             raise ErrorRed(f'{status} en {ruta}')
+        if not es_pagina_del_sitio(texto):
+            raise Bloqueo(f'200 en {ruta} con una página que no es de TelefonoSpam '
+                          f'(verificación de Cloudflare sin marcas conocidas)')
         return texto
 
 
@@ -465,9 +495,15 @@ def load_state(ruta=None):
     try:
         with open(ruta or STATE_PATH) as f:
             data = json.load(f)
-            return data if isinstance(data, dict) else {}
     except (FileNotFoundError, json.JSONDecodeError):
         return {}
+    if not isinstance(data, dict):
+        return {}
+    # Hasta el 06/12/2026 el bloqueo se llamaba 'pausado'
+    for clave in ('ultimo_resultado', 'avisado'):
+        if data.get(clave) == 'pausado':
+            data[clave] = 'bloqueada'
+    return data
 
 
 def save_state(state, ruta=None):
@@ -480,12 +516,12 @@ def save_state(state, ruta=None):
 
 def estado_publico(state, ahora):
     """{estado, pausado_hasta, detalle, ultima_ejecucion_ok}. Gana el más grave:
-    pausado > web_cambiada > sin_datos > error_red > ok."""
+    bloqueada > web_cambiada > sin_datos > error_red > ok."""
     pausado_hasta = state.get('pausado_hasta')
     ultima_ok = _de_iso(state.get('ultima_ok'))
     resultado = state.get('ultimo_resultado')
     if pausado_hasta and date.fromisoformat(pausado_hasta) > ahora.date():
-        estado = 'pausado'
+        estado = 'bloqueada'
     elif resultado == 'web_cambiada':
         estado = 'web_cambiada'
     elif ultima_ok is None or ahora - ultima_ok >= timedelta(days=DIAS_SIN_DATOS):
@@ -496,7 +532,7 @@ def estado_publico(state, ahora):
         estado = 'ok'
     return {
         'estado': estado,
-        'pausado_hasta': pausado_hasta if estado == 'pausado' else None,
+        'pausado_hasta': pausado_hasta if estado == 'bloqueada' else None,
         'detalle': None if estado == 'ok' else state.get('detalle') or (
             'nunca ha terminado bien' if ultima_ok is None else None),
         'ultima_ejecucion_ok': state.get('ultima_ok'),
@@ -589,12 +625,15 @@ def ejecutar(conn, cliente, ahora, nunca):
 
 
 def textos_email(estado, publico):
-    if estado == 'pausado':
+    if estado == 'bloqueada':
         hasta = date.fromisoformat(publico['pausado_hasta']).strftime('%-d/%-m')
-        return (f'[Manolo] Lista externa en pausa hasta el {hasta}',
-                f'TelefonoSpam ha rechazado el acceso: {publico["detalle"]}.\n\n'
-                f'No se vuelve a intentar hasta el {hasta}. La lista se queda como estaba '
-                f'y no caduca nada mientras tanto.')
+        return (f'[Manolo] Lista externa bloqueada por TelefonoSpam hasta el {hasta}',
+                'TelefonoSpam bloquea el acceso automático (Cloudflare). Pausado 7 días. '
+                'No es un fallo de la app.\n\n'
+                f'Detalle: {publico["detalle"]}.\n\n'
+                f'No se vuelve a intentar hasta el {hasta}, y entonces con una sola petición. '
+                'No se intenta evadir el bloqueo. La lista se queda como estaba y no caduca '
+                'nada mientras tanto.')
     if estado == 'web_cambiada':
         return ('[Manolo] Lista externa: TelefonoSpam ha cambiado su web',
                 f'El parser no reconoce la página: {publico["detalle"]}.\n\n'
@@ -605,7 +644,7 @@ def textos_email(estado, publico):
 
 
 def notificar(state, ahora, enviar):
-    """Un email al entrar en 'pausado' o 'web_cambiada' y otro al volver a 'ok'."""
+    """Un email al entrar en 'bloqueada' o 'web_cambiada' y otro al volver a 'ok'."""
     publico = estado_publico(state, ahora)
     actual, avisado = publico['estado'], state.get('avisado', 'ok')
     if actual in ESTADOS_CON_EMAIL and actual != avisado:
@@ -633,8 +672,8 @@ def _send_email(asunto, cuerpo):
 def main(ahora=None, cliente=None, enviar=None, db_path=None, state_path=None, call_log=None):
     ahora = ahora or ahora_utc()
     state = load_state(state_path)
-    if estado_publico(state, ahora)['estado'] == 'pausado':
-        log(f'en pausa hasta el {state["pausado_hasta"]}: no se hace nada')
+    if estado_publico(state, ahora)['estado'] == 'bloqueada':
+        log(f'bloqueada por TelefonoSpam: en pausa hasta el {state["pausado_hasta"]}, no se hace nada')
         return 0
 
     nunca = cargar_nunca()
@@ -649,9 +688,10 @@ def main(ahora=None, cliente=None, enviar=None, db_path=None, state_path=None, c
         try:
             resumen = ejecutar(conn, cliente or Cliente(), ahora, nunca)
         except Bloqueo as e:
-            state.update(ultimo_resultado='pausado', detalle=str(e),
+            state.update(ultimo_resultado='bloqueada', detalle=str(e),
                          pausado_hasta=(ahora.date() + timedelta(days=PAUSA_BLOQUEO_DIAS)).isoformat())
-            log(f'BLOQUEO: {e}. En pausa {PAUSA_BLOQUEO_DIAS} días')
+            log(f'BLOQUEADA: {e}. TelefonoSpam no permite el acceso automático: '
+                f'en pausa {PAUSA_BLOQUEO_DIAS} días, sin reintentar')
         except WebCambiada as e:
             state.update(ultimo_resultado='web_cambiada', detalle=str(e))
             log(f'WEB CAMBIADA: {e}')
@@ -669,7 +709,8 @@ def main(ahora=None, cliente=None, enviar=None, db_path=None, state_path=None, c
     state['ultimo_intento'] = _iso(ahora)
     notificar(state, ahora, enviar or _send_email)
     save_state(state, state_path)
-    return 0 if state['ultimo_resultado'] == 'ok' else 1
+    # Un bloqueo es una decisión del sitio, no un fallo: la unit no queda en 'failed'
+    return 0 if state['ultimo_resultado'] in ('ok', 'bloqueada') else 1
 
 
 if __name__ == '__main__':

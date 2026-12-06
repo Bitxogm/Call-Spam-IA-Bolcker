@@ -102,8 +102,8 @@ class Comprobaciones(unittest.IsolatedAsyncioTestCase):
         casos = {
             # sin ejecuciones: sin_datos → falla
             'nunca': ({}, 'nunca ha terminado bien'),
-            # pausado: lo avisa el scraper, el healthcheck no repite el email
-            'pausado': ({'pausado_hasta': '2999-01-01', 'ultimo_resultado': 'pausado'}, None),
+            # bloqueada: lo avisa el scraper, el healthcheck no repite el email
+            'bloqueada': ({'pausado_hasta': '2999-01-01', 'ultimo_resultado': 'bloqueada'}, None),
         }
         for nombre, (estado, error) in casos.items():
             with self.subTest(nombre), patch.object(hc.listas_externas, 'load_state', return_value=estado):

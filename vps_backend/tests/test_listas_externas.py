@@ -19,7 +19,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import listas_externas as le  # noqa: E402
 
 AHORA = datetime(2026, 11, 29, 4, 30, tzinfo=timezone.utc)
-JSD = ('<script>var u=\'/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=1\';</script>')
+# Lo que llevan todas las páginas normales: el script de Cloudflare (no es un bloqueo) y el pie con el nombre
+JSD = ('<script>var u=\'/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=1\';</script>'
+       '<footer>© 2026 TelefonoSpam.com. Todos los derechos reservados.</footer>')
+
+# Verificación de Cloudflare tal como la sirve con Accept-Language: es (03-05/12/2026)
+CLOUDFLARE_ES = ('<!DOCTYPE html><html lang="es-ES"><head><title>Un momento…</title></head><body>'
+                 '<noscript>Habilita JavaScript y las cookies para continuar</noscript>'
+                 '<script>(function(){window._cf_chl_opt={cvId: \'3\'};})();</script></body></html>')
+CLOUDFLARE_EN = '<html><head><title>Just a moment...</title></head><body>cf-chl-widget</body></html>'
 
 
 # ── HTML sintético ───────────────────────────────────────────────
@@ -70,8 +78,11 @@ class WebFalsa:
         respuesta = self.paginas.get(ruta, (404, ''))
         if isinstance(respuesta, Exception):
             raise respuesta
-        status, texto = respuesta if isinstance(respuesta, tuple) else (200, respuesta)
-        return status, texto.encode('latin-1', errors='replace')
+        if not isinstance(respuesta, tuple):
+            respuesta = (200, respuesta)
+        status, texto = respuesta[0], respuesta[1]
+        cabeceras = respuesta[2] if len(respuesta) > 2 else {}
+        return status, texto.encode('latin-1', errors='replace'), cabeceras
 
     def cliente(self):
         return le.Cliente(abrir=self.abrir, dormir=self.pausas.append)
@@ -242,14 +253,14 @@ class Ejecucion(ConBase):
     def test_captcha_para_sin_reintentar_y_pausa_7_dias(self):
         web = self.web_normal()
         web.paginas['/600000565'] = '<html><title>Just a moment...</title></html>'
-        self.assertEqual(self.correr(web), 1)
+        self.assertEqual(self.correr(web), 0)   # un bloqueo no deja la unit en 'failed'
         self.assertEqual(web.pedidas[-1], '/600000565')
         self.assertEqual(web.pedidas.count('/600000565'), 1)
         self.assertNotIn('/600000151', web.pedidas)               # no sigue tras el bloqueo
         self.assertEqual(len(self.emails), 1)
-        self.assertIn('en pausa hasta el 6/12', self.emails[0])
+        self.assertIn('bloqueada por TelefonoSpam hasta el 6/12', self.emails[0])
         respuesta = le.respuesta_blacklist(AHORA, self.db, self.state)
-        self.assertEqual((respuesta['estado'], respuesta['pausado_hasta']), ('pausado', '2026-12-06'))
+        self.assertEqual((respuesta['estado'], respuesta['pausado_hasta']), ('bloqueada', '2026-12-06'))
 
         # Durante la pausa, el timer arranca y no pide nada
         web2 = self.web_normal()
@@ -261,14 +272,14 @@ class Ejecucion(ConBase):
         self.assertEqual(self.correr(self.web_normal(), AHORA + timedelta(days=7)), 0)
         self.assertEqual(self.emails, ['[Manolo] Lista externa: vuelve a funcionar'])
 
-    def test_403_y_429(self):
-        for status in (403, 429):
+    def test_403_429_y_503(self):
+        for status in (403, 429, 503):
             with self.subTest(status):
                 web = self.web_normal()
                 web.paginas['/ultimos-comentarios'] = (status, 'no')
                 os.path.exists(self.state) and os.unlink(self.state)
                 self.correr(web)
-                self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'pausado')
+                self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'bloqueada')
                 self.assertEqual(web.pedidas, ['/robots.txt', '/ultimos-comentarios'])
 
     def test_robots_que_prohibe(self):
@@ -285,21 +296,21 @@ class Ejecucion(ConBase):
 
     def test_robots_ilegible_para(self):
         web = self.web_normal()
-        web.paginas['/robots.txt'] = (503, 'caído')
+        web.paginas['/robots.txt'] = (500, 'caído')
         self.assertEqual(self.correr(web), 1)
         self.assertEqual(web.pedidas, ['/robots.txt'])
         self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'error_red')
 
     def test_error_de_red_no_avisa(self):
         web = self.web_normal()
-        web.paginas['/top-spam'] = le.ErrorRed('timeout')
+        web.paginas['/ultimos-comentarios'] = le.ErrorRed('timeout')
         self.correr(web)
         self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'error_red')
         self.assertEqual(self.emails, [])
 
     def test_web_cambiada_avisa_una_vez(self):
         web = self.web_normal()
-        web.paginas['/ultimos-comentarios'] = '<html>rediseño</html>'
+        web.paginas['/ultimos-comentarios'] = '<html>rediseño</html>' + JSD   # su web, sin números
         self.correr(web)
         self.assertEqual(len(self.emails), 1)
         self.assertIn('ha cambiado su web', self.emails[0])
@@ -310,7 +321,7 @@ class Ejecucion(ConBase):
 
     def test_si_el_email_falla_lo_reintenta_al_dia_siguiente(self):
         web = self.web_normal()
-        web.paginas['/ultimos-comentarios'] = '<html>rediseño</html>'
+        web.paginas['/ultimos-comentarios'] = '<html>rediseño</html>' + JSD   # su web, sin números
 
         def falla(asunto, cuerpo):
             raise OSError('smtp caído')
@@ -344,7 +355,7 @@ class Caducidad(ConBase):
     def test_no_caduca_si_la_ejecucion_falla(self):
         self.correr(self.web_normal())
         web = self.web_normal()
-        web.paginas['/ultimos-comentarios'] = '<html>rediseño</html>'
+        web.paginas['/ultimos-comentarios'] = '<html>rediseño</html>' + JSD   # su web, sin números
         self.correr(web, AHORA + timedelta(days=90))
         self.assertEqual(self.estado('600000565'), 'activo')
 
@@ -466,9 +477,9 @@ class EstadoPublico(unittest.TestCase):
 
     def test_gana_el_mas_grave(self):
         viejo = (AHORA - timedelta(days=10)).isoformat()
-        pausado = {'ultimo_resultado': 'pausado', 'ultima_ok': viejo, 'pausado_hasta': '2026-12-06'}
-        self.assertEqual(self.estado(pausado), 'pausado')
-        self.assertEqual(self.estado({**pausado, 'ultimo_resultado': 'web_cambiada'}), 'pausado')
+        pausado = {'ultimo_resultado': 'bloqueada', 'ultima_ok': viejo, 'pausado_hasta': '2026-12-06'}
+        self.assertEqual(self.estado(pausado), 'bloqueada')
+        self.assertEqual(self.estado({**pausado, 'ultimo_resultado': 'web_cambiada'}), 'bloqueada')
         # el día que acaba la pausa ya no está en pausa
         self.assertEqual(self.estado(pausado, datetime(2026, 12, 6, 5, tzinfo=timezone.utc)), 'sin_datos')
 
@@ -476,6 +487,135 @@ class EstadoPublico(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, patch.object(le, 'NUNCA_PATHS', ()):
             r = le.respuesta_blacklist(AHORA, os.path.join(d, 'listas.db'), os.path.join(d, 'x.json'))
         self.assertEqual((r['estado'], r['numeros'], r['detalle']), ('sin_datos', [], 'nunca ha terminado bien'))
+
+
+# ── TelefonoSpam bloquea el acceso automático (desde el 05/12/2026) ───────
+class Bloqueada(ConBase):
+    TEXTO_EMAIL = ('TelefonoSpam bloquea el acceso automático (Cloudflare). Pausado 7 días. '
+                   'No es un fallo de la app.')
+
+    def correr_con_cuerpos(self, web, **kw):
+        self.cuerpos = []
+        return le.main(ahora=kw.get('ahora', AHORA), cliente=web.cliente(),
+                       enviar=lambda a, c: (self.emails.append(a), self.cuerpos.append(c)),
+                       db_path=self.db, state_path=self.state, call_log=[])
+
+    def setUp(self):
+        super().setUp()
+        self.emails = []
+
+    def test_el_caso_real_403_de_cloudflare_en_las_dos_paginas(self):
+        web = self.web_normal()
+        web.paginas['/ultimos-comentarios'] = (403, CLOUDFLARE_ES)
+        web.paginas['/top-spam'] = (403, CLOUDFLARE_ES)
+        self.assertEqual(self.correr_con_cuerpos(web), 0)          # no es un error de la unit
+        self.assertEqual(web.pedidas, ['/robots.txt', '/ultimos-comentarios'])   # ni una más
+        estado = le.load_state(self.state)
+        self.assertEqual((estado['ultimo_resultado'], estado['pausado_hasta']), ('bloqueada', '2026-12-06'))
+        self.assertIn('verificación de Cloudflare', estado['detalle'])
+        self.assertEqual(len(self.emails), 1)
+        self.assertIn(self.TEXTO_EMAIL, self.cuerpos[0])
+        self.assertNotIn('web_cambiada', str(estado))
+
+    def test_verificacion_con_200_en_espanol_no_es_web_cambiada(self):
+        web = self.web_normal()
+        web.paginas['/ultimos-comentarios'] = CLOUDFLARE_ES        # 200, "Un momento…"
+        self.assertEqual(self.correr_con_cuerpos(web), 0)
+        self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'bloqueada')
+
+    def test_un_200_que_no_es_de_telefonospam_es_un_bloqueo(self):
+        web = self.web_normal()
+        web.paginas['/ultimos-comentarios'] = '<html><body>Comprobando tu navegador</body></html>'
+        self.correr_con_cuerpos(web)
+        self.assertIn('no es de TelefonoSpam', le.load_state(self.state)['detalle'])
+        self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'bloqueada')
+
+    def test_cabecera_cf_mitigated(self):
+        web = self.web_normal()
+        web.paginas['/ultimos-comentarios'] = (200, pagina_comentarios(comentario('600000565', '1 día')),
+                                               {'cf-mitigated': 'challenge'})
+        self.correr_con_cuerpos(web)
+        self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'bloqueada')
+
+    def test_una_pagina_de_su_web_sin_numeros_sigue_siendo_web_cambiada(self):
+        web = self.web_normal()
+        web.paginas['/ultimos-comentarios'] = '<html><h1>Rediseño</h1>' + JSD + '</html>'
+        self.assertEqual(self.correr_con_cuerpos(web), 1)
+        self.assertEqual(le.load_state(self.state)['ultimo_resultado'], 'web_cambiada')
+
+    def test_durante_los_7_dias_no_hay_ni_una_peticion_ni_otro_email(self):
+        web = self.web_normal()
+        web.paginas['/ultimos-comentarios'] = (403, CLOUDFLARE_ES)
+        self.correr_con_cuerpos(web)
+        for dias in range(1, 7):
+            web2 = self.web_normal()
+            self.assertEqual(self.correr_con_cuerpos(web2, ahora=AHORA + timedelta(days=dias)), 0)
+            self.assertEqual(web2.pedidas, [], dias)
+        self.assertEqual(len(self.emails), 1)
+
+    def test_si_sigue_bloqueada_al_volver_una_sola_peticion_y_sin_email_nuevo(self):
+        bloqueada = self.web_normal()
+        bloqueada.paginas['/robots.txt'] = (403, CLOUDFLARE_ES)
+        self.correr_con_cuerpos(bloqueada)
+        otra = self.web_normal()
+        otra.paginas['/robots.txt'] = (403, CLOUDFLARE_ES)
+        self.correr_con_cuerpos(otra, ahora=AHORA + timedelta(days=7))
+        self.assertEqual(otra.pedidas, ['/robots.txt'])
+        self.assertEqual(len(self.emails), 1)                      # mismo estado: sin repetir
+        self.assertEqual(le.load_state(self.state)['pausado_hasta'], '2026-12-13')
+
+    def test_lo_guardado_no_caduca_por_un_bloqueo(self):
+        self.correr(self.web_normal())
+        self.assertEqual(self.estado('600000565'), 'activo')
+        web = self.web_normal()
+        web.paginas['/ultimos-comentarios'] = (403, CLOUDFLARE_ES)
+        self.correr_con_cuerpos(web, ahora=AHORA + timedelta(days=90))
+        self.assertEqual(self.estado('600000565'), 'activo')
+
+    def test_estado_viejo_pausado_se_lee_como_bloqueada_sin_repetir_email(self):
+        le.save_state({'ultimo_resultado': 'pausado', 'avisado': 'pausado',
+                       'pausado_hasta': '2026-11-30'}, self.state)
+        web = self.web_normal()
+        web.paginas['/ultimos-comentarios'] = (403, CLOUDFLARE_ES)
+        self.correr_con_cuerpos(web)
+        self.assertEqual(self.emails, [])
+        self.assertEqual(le.load_state(self.state)['avisado'], 'bloqueada')
+
+
+class SinEvadir(unittest.TestCase):
+    def test_siempre_el_mismo_user_agent_y_ninguna_cabecera_mas(self):
+        """Prohibido evadir el bloqueo: ni otro User-Agent ni cabeceras de navegador."""
+        vistas = []
+
+        class Respuesta:
+            status = 200
+            headers = {}
+
+            def read(self):
+                return b'ok'
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        def urlopen(req, timeout):
+            vistas.append(dict(req.header_items()))
+            return Respuesta()
+
+        with patch.object(le.urllib.request, 'urlopen', urlopen):
+            for _ in range(3):
+                le.Cliente._abrir_urllib(le.BASE_URL + '/top-spam')
+        self.assertEqual(len({str(v) for v in vistas}), 1)
+        self.assertEqual(vistas[0], {'User-agent': le.USER_AGENT, 'Accept-language': 'es-ES,es;q=0.9'})
+        self.assertNotIn('Mozilla/5.0 (X11', le.USER_AGENT)
+        self.assertIn('compatible; SpamBlockerListas', le.USER_AGENT)
+
+    def test_no_usa_herramientas_de_evasion(self):
+        codigo = open(le.__file__, encoding='utf-8').read().lower()
+        for prohibido in ('cloudscraper', 'selenium', 'playwright', 'undetected', 'proxies', 'socks'):
+            self.assertNotIn(prohibido, codigo, prohibido)
 
 
 if __name__ == '__main__':
