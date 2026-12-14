@@ -162,16 +162,32 @@ def conectar(ruta=None):
 
 
 def cargar(conn, filas):
-    """Tabla nueva y cambio al final: una carga a medias nunca deja la tabla vacía."""
-    with conn:
+    """Tabla nueva y cambio al final, todo en una transacción: si algo falla a
+    medias, la tabla anterior queda intacta y no quedan restos de la temporal.
+
+    El índice se crea DESPUÉS del cambio y con un nombre fijo. Hasta el 12/12/2026
+    se creaba sobre la temporal: SQLite no renombra los índices al renombrar la
+    tabla, así que 'rangos_nuevo_prefijo' sobrevivía en 'rangos' y la siguiente
+    carga chocaba con él ("index already exists").
+    """
+    filas_bd = [(*f, PRIORIDAD.get(f[3], 0)) for f in filas]
+    if conn.in_transaction:
+        conn.commit()
+    # Transacción explícita: el módulo sqlite3 solo la abre sola antes de un INSERT,
+    # y el DROP y el CREATE TABLE del principio quedaban fuera
+    conn.execute('BEGIN IMMEDIATE')
+    try:
         conn.execute('DROP TABLE IF EXISTS rangos_nuevo')
         conn.execute('CREATE TABLE rangos_nuevo (prefijo TEXT NOT NULL, tipo TEXT NOT NULL, '
                      'operador TEXT, situacion TEXT, provincia TEXT, prioridad INTEGER NOT NULL)')
-        conn.executemany('INSERT INTO rangos_nuevo VALUES (?, ?, ?, ?, ?, ?)',
-                         [(*f, PRIORIDAD.get(f[3], 0)) for f in filas])
-        conn.execute('CREATE INDEX rangos_nuevo_prefijo ON rangos_nuevo (prefijo)')
-        conn.execute('DROP TABLE IF EXISTS rangos')
+        conn.executemany('INSERT INTO rangos_nuevo VALUES (?, ?, ?, ?, ?, ?)', filas_bd)
+        conn.execute('DROP TABLE IF EXISTS rangos')   # se lleva sus índices, se llamen como se llamen
         conn.execute('ALTER TABLE rangos_nuevo RENAME TO rangos')
+        conn.execute('CREATE INDEX rangos_prefijo ON rangos (prefijo)')
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
     return len(filas)
 
 

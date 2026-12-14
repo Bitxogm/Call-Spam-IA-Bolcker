@@ -244,6 +244,78 @@ class Descarga(Base):
         self.assertIn('compatible; SpamBlockerListas', nu.USER_AGENT)
 
 
+# ── Cargas sucesivas (bug del 12/12/2026) ────────────────────────
+class CargasSucesivas(Base):
+    """Desde la segunda carga fallaba con "index rangos_nuevo_prefijo already exists":
+    el índice conservaba el nombre de la tabla temporal tras el RENAME."""
+
+    FILAS_A = [('600', 'movil', 'OPERADOR A', 'Asignado', None)]
+    FILAS_B = [('600', 'movil', 'OPERADOR B', 'Asignado', None),
+               ('601', 'movil', 'OPERADOR B', 'Asignado', None)]
+
+    def setUp(self):
+        super().setUp()
+        self.conn = nu.conectar(self.db)
+        self.addCleanup(self.conn.close)
+
+    def operador(self, numero='600000565'):
+        return nu.buscar_rango(self.conn, numero)['operador']
+
+    def objetos(self, tipo):
+        return sorted(r[0] for r in self.conn.execute(
+            'SELECT name FROM sqlite_master WHERE type = ?', (tipo,)))
+
+    def test_dos_cargas_seguidas_y_quedan_los_datos_de_la_segunda(self):
+        nu.cargar(self.conn, self.FILAS_A)
+        self.assertEqual(nu.cargar(self.conn, self.FILAS_B), 2)
+        self.assertEqual(self.operador(), 'OPERADOR B')
+        self.assertEqual(self.conn.execute('SELECT COUNT(*) FROM rangos').fetchone()[0], 2)
+        self.assertEqual(self.objetos('table'), ['rangos'])
+
+    def test_muchas_cargas_y_un_solo_indice(self):
+        for _ in range(4):
+            nu.cargar(self.conn, self.FILAS_A)
+        self.assertEqual(self.objetos('index'), ['rangos_prefijo'])
+
+    def test_base_creada_por_la_version_del_06_12(self):
+        # Como está hoy en el VPS: la tabla con el índice de nombre viejo
+        self.conn.execute('CREATE TABLE rangos (prefijo TEXT NOT NULL, tipo TEXT NOT NULL, operador TEXT, '
+                          'situacion TEXT, provincia TEXT, prioridad INTEGER NOT NULL)')
+        self.conn.execute("INSERT INTO rangos VALUES ('600', 'movil', 'VIEJO', 'Asignado', NULL, 3)")
+        self.conn.execute('CREATE INDEX rangos_nuevo_prefijo ON rangos (prefijo)')
+        self.conn.commit()
+        nu.cargar(self.conn, self.FILAS_B)
+        self.assertEqual(self.operador(), 'OPERADOR B')
+        self.assertEqual(self.objetos('index'), ['rangos_prefijo'])
+
+    def test_si_la_carga_falla_a_medias_la_tabla_anterior_queda_intacta(self):
+        nu.cargar(self.conn, self.FILAS_A)
+        # Falla DENTRO de la transacción, a mitad de los INSERT: 'tipo' no admite NULL
+        rota = self.FILAS_B + [('602', None, 'X', 'Asignado', None)]
+        with self.assertRaises(nu.sqlite3.IntegrityError):
+            nu.cargar(self.conn, rota)
+        self.assertEqual(self.operador(), 'OPERADOR A')
+        self.assertEqual(self.objetos('table'), ['rangos'])       # sin restos de la temporal
+        self.assertEqual(self.objetos('index'), ['rangos_prefijo'])
+        self.assertFalse(self.conn.in_transaction)
+
+    def test_carga_vacia_tambien_es_una_sola_transaccion(self):
+        nu.cargar(self.conn, self.FILAS_A)
+        self.assertEqual(nu.cargar(self.conn, []), 0)
+        self.assertIsNone(nu.buscar_rango(self.conn, '600000565'))
+
+    def test_dos_descargas_con_datos_nuevos(self):
+        """El caso real: una descarga el 06/12 y otra cuando la CNMC cambia el fichero."""
+        self.correr(CnmcFalsa(ok()))
+        cambiado = {**FICHEROS, 'moviles.txt': ['600###Asignado#OPERADOR NUEVO, S.A.#12/12/2026']}
+        self.assertEqual(self.correr(CnmcFalsa(ok(hacer_zip(cambiado), 'Sat, 12 Dec 2026 06:30:05 GMT')),
+                                     AHORA + timedelta(days=6)), 0)
+        estado = nu.load_state(self.state)
+        self.assertEqual((estado['ultimo_resultado'], estado['fecha_datos']), ('ok', '2026-12-12'))
+        self.assertEqual(self.consultar('600000565', AHORA + timedelta(days=6))['datos']['operador'],
+                         'OPERADOR NUEVO, S.A.')
+
+
 # ── API ──────────────────────────────────────────────────────────
 TIENE_FLASK = importlib.util.find_spec('flask') is not None
 TOKEN = 'token-de-prueba-largo'
