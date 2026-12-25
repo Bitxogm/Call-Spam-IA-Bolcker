@@ -30,3 +30,5 @@ paths: ["android/app/src/main/java/**"]
 | `*#67#`                | CallForwardingManager.java    | USSD consultar estado                           |
 | `"/ivr_corporate.mp3"` | CallAccessibilityService.java | Ruta MP3 on-device — ya nadie genera el fichero |
 | forma canónica         | NumeroTelefono.java           | Españoles 9 cifras, extranjeros `+…` completo. Misma función en `listaNegra.ts` y `listas_externas.py`: si cambia una, cambian las tres (`tests-compartidos/numeros_canonicos.tsv`) |
+| países y prefijos      | datos-compartidos/paises.json | La importa la app (`paises.ts`) y va en los assets del APK (`Paises.java`) |
+| orden de decisión      | FiltroLlamadas.java           | `docs/specs/extranjeros.md`, sección 4          |

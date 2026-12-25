@@ -7,7 +7,7 @@
 ### Contexto
 
 - La app ya tiene una lista negra manual, sincronizada entre SharedPreferences y SQLite.
-- En `CallScreeningServiceImpl.shouldShowNotification()` esa lista se comprueba **antes que los contactos**: si la bloqueas, bloqueada queda, aunque sea un contacto.
+- En `FiltroLlamadas.decidir()` esa lista se comprueba **antes que los contactos**: si la bloqueas, bloqueada queda, aunque sea un contacto.
 - Vamos a recibir números de una fuente externa (TelefonoSpam) y de los propios datos del servidor. Son números que **no has elegido tú**: pueden ser falsos positivos (números suplantados, reasignados o legítimos que alguien denunció) y tienen que caducar.
 - Si entraran en la lista manual:
   - se comprobarían antes que los contactos, y un contacto suplantado quedaría bloqueado;
