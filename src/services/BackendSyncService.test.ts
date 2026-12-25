@@ -185,4 +185,28 @@ describe('syncMode', () => {
     expect(init.headers['X-API-Key']).toBe(TOKEN);
     expect(JSON.parse(init.body)).toEqual({ mode: 'FIXED' });
   });
+
+  it('dice si le llegó al servidor', async () => {
+    fetchMock.mockResolvedValue(respuesta(200, {}));
+    expect(await backendSyncService.syncMode('AI')).toBe(true);
+    fetchMock.mockResolvedValue(respuesta(500, {}));
+    expect(await backendSyncService.syncMode('AI')).toBe(false);
+    fetchMock.mockRejectedValue(new Error('sin red'));
+    expect(await backendSyncService.syncMode('AI')).toBe(false);
+  });
+});
+
+describe('getModo', () => {
+  it('modo, token, error y sin red', async () => {
+    fetchMock.mockResolvedValue(respuesta(200, { mode: 'AI' }));
+    expect(await backendSyncService.getModo()).toEqual({ tipo: 'ok', modo: 'AI' });
+    fetchMock.mockResolvedValue(respuesta(200, { mode: 'otro' }));
+    expect((await backendSyncService.getModo()).tipo).toBe('error');
+    fetchMock.mockResolvedValue(respuesta(401, {}));
+    expect((await backendSyncService.getModo()).tipo).toBe('token');
+    fetchMock.mockResolvedValue(respuesta(429, {}));
+    expect(await backendSyncService.getModo()).toEqual({ tipo: 'error', detalle: 'HTTP 429' });
+    fetchMock.mockRejectedValue(new Error('sin red'));
+    expect((await backendSyncService.getModo()).tipo).toBe('sin_red');
+  });
 });

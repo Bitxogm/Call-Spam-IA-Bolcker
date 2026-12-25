@@ -1,4 +1,5 @@
 // src/services/BackendSyncService.ts
+import type { EstadoServidor } from '../utils/estadoProteccion';
 
 // URL completa, no IP + puerto: el servidor está detrás de Cloudflare → Nginx
 // Proxy Manager, y en release Android bloquea el tráfico en claro
@@ -102,9 +103,9 @@ export type ResultadoConsulta =
 
 class BackendSyncService {
   /**
-   * Sincroniza el modo activo con el servidor Asterisk
+   * Sincroniza el modo activo con el servidor Asterisk. false si no le llegó.
    */
-  syncMode = async (mode: 'FIXED' | 'AI') => {
+  syncMode = async (mode: 'FIXED' | 'AI'): Promise<boolean> => {
     try {
       console.log(`🔄 Sincronizando modo ${mode} con el servidor...`);
 
@@ -126,12 +127,36 @@ class BackendSyncService {
         avisarSi401(response.status, '/set_mode');
         console.error('❌ Error sincronizando con el servidor:', response.status);
       }
+      return response.ok;
     } catch (error: any) {
       if (error.name === 'AbortError') {
         console.error('❌ Timeout sincronizando con el servidor (5s)');
       } else {
         console.error('❌ Error de red sincronizando con el servidor:', error);
       }
+      return false;
+    }
+  };
+
+  /** El modo que tiene puesto el servidor (GET /get_mode), o por qué no se sabe. */
+  getModo = async (): Promise<Exclude<EstadoServidor, { tipo: 'comprobando' }>> => {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const response = await fetch(`${BASE_URL}/get_mode`, { headers: headers(), signal: controller.signal });
+      clearTimeout(timeoutId);
+
+      if (response.status === 401) {
+        avisarSi401(response.status, '/get_mode');
+        return { tipo: 'token' };
+      }
+      if (!response.ok) return { tipo: 'error', detalle: `HTTP ${response.status}` };
+      const modo = (await response.json())?.mode;
+      return modo === 'AI' || modo === 'FIXED'
+        ? { tipo: 'ok', modo }
+        : { tipo: 'error', detalle: 'Respuesta desconocida del servidor' };
+    } catch {
+      return { tipo: 'sin_red' };
     }
   };
 

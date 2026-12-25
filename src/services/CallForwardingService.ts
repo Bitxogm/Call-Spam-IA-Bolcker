@@ -7,8 +7,8 @@ type Mode = 'HANGUP_IMMEDIATELY' | 'BACKEND_FIXED' | 'BACKEND_AI';
 
 class CallForwardingService {
   /**
-   * Activa desvío incondicional a Zadarma
-   * Ejecuta: *21*+34919933065#
+   * Activa el desvío a Zadarma
+   * Ejecuta: *67*919933065#
    */
   enableForwarding = async (): Promise<boolean> => {
     try {
@@ -27,8 +27,8 @@ class CallForwardingService {
   };
 
   /**
-   * Desactiva desvío incondicional
-   * Ejecuta: ##21#
+   * Desactiva el desvío
+   * Ejecuta: ##67#
    */
   disableForwarding = async (): Promise<boolean> => {
     try {
@@ -48,7 +48,7 @@ class CallForwardingService {
 
   /**
    * Consulta estado actual del desvío
-   * Ejecuta: *#21#
+   * Ejecuta: *#67#
    * La respuesta se mostrará en pantalla del sistema
    */
   checkForwardingStatus = async (): Promise<boolean> => {
@@ -65,9 +65,9 @@ class CallForwardingService {
   /**
    * Configura desvío automáticamente según el modo seleccionado
    *
-   * - HANGUP_IMMEDIATELY → Desactiva desvío (##21#)
-   * - BACKEND_FIXED → Activa desvío (*21*+34919933065#)
-   * - BACKEND_AI → Activa desvío (*21*+34919933065#)
+   * - HANGUP_IMMEDIATELY → Desactiva desvío (##67#)
+   * - BACKEND_FIXED → Activa desvío (*67*919933065#)
+   * - BACKEND_AI → Activa desvío (*67*919933065#)
    */
   configureForMode = async (mode: Mode): Promise<boolean> => {
     try {
