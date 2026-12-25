@@ -4,11 +4,37 @@
 // para bloquear) y SQLite (lo que pinta "Gestionar números"). Para el usuario tiene
 // que ser una sola: esto calcula lo que falta en cada lado. Lógica pura, sin RN.
 
-/** Igual que SharedPreferencesHelper.normalizePhoneNumber: solo dígitos, los 9 últimos. */
+const CIFRAS_ES = 9;
+
+/**
+ * La forma canónica de un número, la única que se guarda y se compara: españoles,
+ * 9 cifras sin prefijo ("600000000"); extranjeros, E.164 completo ("+31619500457"),
+ * que nunca se recortan. Sin cifras, "".
+ *
+ * Misma función que NumeroTelefono.canonico() (Java) y normalizar() (listas_externas.py).
+ * Las tres se prueban con tests-compartidos/numeros_canonicos.tsv: si cambia una, cambian las tres.
+ */
 export const normalizarNumero = (numero: string): string => {
-  const digitos = (numero ?? '').replace(/\D/g, '');
-  return digitos.length > 9 ? digitos.slice(-9) : digitos;
+  const texto = numero ?? '';
+  let cifras = texto.replace(/[^0-9]/g, '');
+  let internacional = texto.replace(/[^0-9+]/g, '').startsWith('+');
+  if (cifras.startsWith('00')) {
+    cifras = cifras.slice(2);
+    internacional = true;
+  }
+  if (!cifras) return '';
+
+  if (cifras.startsWith('34')) {
+    const resto = cifras.slice(2);
+    if (resto.length === CIFRAS_ES || (internacional && resto.length < CIFRAS_ES)) return resto;
+  }
+  // Más cifras que un número español y sin 0 delante: lleva prefijo de país aunque falte el +
+  if (internacional || (cifras.length > CIFRAS_ES && !cifras.startsWith('0'))) return `+${cifras}`;
+  return cifras;
 };
+
+/** De un número ya canónico. */
+export const esExtranjero = (canonico: string): boolean => canonico.startsWith('+');
 
 export type PlanSincronizacion = {
   /** Bloqueados desde Java ("Pasar y bloquear"…) que no aparecen en la pantalla */

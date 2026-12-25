@@ -177,9 +177,9 @@ public class AnswerHangupHelper {
             return false;
         }
 
-        // Normalizar números para comparar (últimos 9 dígitos)
-        String normalizedIncoming = normalizeNumber(number);
-        String normalizedMarked = normalizeNumber(markedNumber);
+        // Normalizar números para comparar (forma canónica)
+        String normalizedIncoming = NumeroTelefono.canonico(number);
+        String normalizedMarked = NumeroTelefono.canonico(markedNumber);
 
         Log.d(TAG, "🔍 Normalizado entrante: " + normalizedIncoming);
         Log.d(TAG, "🔍 Normalizado marcado: " + normalizedMarked);
@@ -208,23 +208,6 @@ public class AnswerHangupHelper {
             .apply();
 
         Log.d(TAG, "Número marcado limpiado");
-    }
-
-    /**
-     * Normaliza un número de teléfono (últimos 9 dígitos)
-     */
-    private String normalizeNumber(String number) {
-        if (number == null) return "";
-
-        // Limpiar: solo dígitos
-        String cleaned = number.replaceAll("[^0-9]", "");
-
-        // Últimos 9 dígitos (formato España)
-        if (cleaned.length() > 9) {
-            cleaned = cleaned.substring(cleaned.length() - 9);
-        }
-
-        return cleaned;
     }
 
     /**

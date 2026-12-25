@@ -17,22 +17,9 @@ public final class CommercialPrefixRule {
 
     private CommercialPrefixRule() {}
 
-    /**
-     * Quita todo lo que no sea dígito y el prefijo de país: 0034 siempre, 34 solo si
-     * sobran dígitos para un número español de 9 (mismo criterio que los prefijos
-     * premium de CallScreeningServiceImpl).
-     */
-    static String normalize(String number) {
-        if (number == null) return "";
-        String cleaned = number.replaceAll("[^0-9]", "");
-        if (cleaned.startsWith("0034")) return cleaned.substring(4);
-        if (cleaned.startsWith("34") && cleaned.length() > 10) return cleaned.substring(2);
-        return cleaned;
-    }
-
-    /** 400…, +34400… y 0034400…, con o sin espacios. */
+    /** 400…, +34400… y 0034400…, con o sin espacios. Un extranjero que empiece por 400, no. */
     public static boolean isPrefix400(String number) {
-        return normalize(number).startsWith(PREFIX);
+        return NumeroTelefono.nacional(number).startsWith(PREFIX);
     }
 
     /** Los contactos siempre ganan: un 400 guardado en la agenda no se bloquea. */

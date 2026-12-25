@@ -1,14 +1,37 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { normalizarNumero, planSincronizacion, filasDelNumero } from './listaNegra';
 
 const fila = (id: number, number: string) => ({ id, number });
 
-describe('normalizarNumero (igual que SharedPreferencesHelper)', () => {
-  it('solo dígitos y los 9 últimos', () => {
-    expect(normalizarNumero('+34 622 69 62 66')).toBe('622696266');
-    expect(normalizarNumero('0034622696266')).toBe('622696266');
-    expect(normalizarNumero('900-123-456')).toBe('900123456');
-    expect(normalizarNumero('Desconocido')).toBe('');
+// La misma tabla que prueban Android (NumeroTelefonoTest) y el servidor (test_listas_externas)
+const CASOS = readFileSync('tests-compartidos/numeros_canonicos.tsv', 'utf8')
+  .split('\n')
+  .filter(l => l && !l.startsWith('#'))
+  .map(l => l.split('\t') as [string, string]);
+
+describe('normalizarNumero', () => {
+  it.each(CASOS)('"%s" → "%s"', (entrada, canonico) => {
+    expect(normalizarNumero(entrada)).toBe(canonico);
+  });
+
+  it('normalizar dos veces da lo mismo', () => {
+    for (const [, canonico] of CASOS) expect(normalizarNumero(canonico)).toBe(canonico);
+  });
+});
+
+describe('números extranjeros en la lista', () => {
+  it('el mismo número en formatos distintos no se duplica', () => {
+    expect(planSincronizacion(['+31619500457'], [fila(1, '+31 6 19500457')]))
+      .toEqual({ aLaPantalla: [], alBloqueo: [] });
+  });
+
+  it('un español con las mismas 9 cifras finales es otro número', () => {
+    expect(planSincronizacion(['+31619500457'], [fila(1, '619500457')]))
+      .toEqual({ aLaPantalla: ['+31619500457'], alBloqueo: ['619500457'] });
+    const filas = [fila(1, '619500457'), fila(2, '+31619500457')];
+    expect(filasDelNumero(filas, '0031619500457').map(f => f.id)).toEqual([2]);
+    expect(filasDelNumero(filas, '619500457').map(f => f.id)).toEqual([1]);
   });
 });
 

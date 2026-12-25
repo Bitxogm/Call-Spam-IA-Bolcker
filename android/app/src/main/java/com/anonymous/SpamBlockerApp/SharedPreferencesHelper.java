@@ -27,33 +27,11 @@ public class SharedPreferencesHelper {
     }
 
     /**
-     * Normaliza un número de teléfono (misma lógica que antes)
-     * - Elimina todos los caracteres no numéricos
-     * - Toma los últimos 9 dígitos (formato español)
-     */
-    private String normalizePhoneNumber(String number) {
-        if (number == null || number.isEmpty()) {
-            return "";
-        }
-
-        // Eliminar todo excepto dígitos
-        String cleaned = number.replaceAll("[^0-9]", "");
-
-        // Si tiene más de 9 dígitos, tomar los últimos 9 (maneja +34, etc.)
-        if (cleaned.length() > 9) {
-            cleaned = cleaned.substring(cleaned.length() - 9);
-        }
-
-        Log.d(TAG, "📞 Normalizado: \"" + number + "\" → \"" + cleaned + "\"");
-        return cleaned;
-    }
-
-    /**
      * Añade un número a la lista negra
      */
     public boolean addToBlacklist(String number) {
         try {
-            String normalized = normalizePhoneNumber(number);
+            String normalized = NumeroTelefono.canonico(number);
 
             Set<String> blacklist = getBlacklist();
             blacklist.add(normalized);
@@ -73,7 +51,7 @@ public class SharedPreferencesHelper {
      */
     public boolean removeFromBlacklist(String number) {
         try {
-            String normalized = normalizePhoneNumber(number);
+            String normalized = NumeroTelefono.canonico(number);
 
             Set<String> blacklist = getBlacklist();
             blacklist.remove(normalized);
@@ -93,10 +71,10 @@ public class SharedPreferencesHelper {
      */
     public boolean isInBlacklist(String number) {
         try {
-            String normalized = normalizePhoneNumber(number);
+            String normalized = NumeroTelefono.canonico(number);
             Set<String> blacklist = getBlacklist();
 
-            boolean isSpam = blacklist.contains(normalized);
+            boolean isSpam = NumeroTelefono.estaEn(blacklist, number);
 
             Log.d(TAG, "🔍 ¿\"" + number + "\" (normalizado: \"" + normalized + "\") en blacklist? " +
                   (isSpam ? "✅ SÍ" : "❌ NO"));

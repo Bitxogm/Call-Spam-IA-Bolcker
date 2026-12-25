@@ -1,5 +1,6 @@
 // src/services/DatabaseService.ts
 import * as SQLite from 'expo-sqlite';
+import { normalizarNumero } from '../utils/listaNegra';
 
 // Definir tipos TypeScript para nuestros datos
 export interface SpamNumber {
@@ -32,21 +33,6 @@ class DatabaseService {
 
   constructor() {
     this.initDatabase();
-  }
-
-  // Función para normalizar números de teléfono
-  private normalizePhoneNumber(number: string): string {
-    // Eliminar todo excepto dígitos
-    let cleaned = number.replace(/\D/g, '');
-
-    // Si empieza con código de país, obtener últimos 9 dígitos (España)
-    // Esto maneja: +34612345678 → 612345678
-    if (cleaned.length > 9) {
-      cleaned = cleaned.slice(-9);
-    }
-
-    console.log(`📞 Normalizado: "${number}" → "${cleaned}"`);
-    return cleaned;
   }
 
   // Inicializar base de datos (versión moderna de Expo SQLite)
@@ -127,7 +113,7 @@ class DatabaseService {
 
     try {
       // NORMALIZAR antes de guardar
-      const normalizedNumber = this.normalizePhoneNumber(number);
+      const normalizedNumber = normalizarNumero(number);
 
       // Verificar si el número ya existe (activo o inactivo)
       const existing = await this.db.getFirstAsync(
@@ -202,7 +188,7 @@ class DatabaseService {
 
     try {
       // NORMALIZAR antes de comparar
-      const normalizedNumber = this.normalizePhoneNumber(number);
+      const normalizedNumber = normalizarNumero(number);
 
       const result = await this.db.getFirstAsync(
         `SELECT COUNT(*) as count FROM spam_numbers
@@ -248,7 +234,7 @@ class DatabaseService {
 
       const numbers = allNumbers.map(row => ({
         number: row.number,
-        normalized: this.normalizePhoneNumber(row.number),
+        normalized: normalizarNumero(row.number),
         is_active: row.is_active === 1
       }));
 

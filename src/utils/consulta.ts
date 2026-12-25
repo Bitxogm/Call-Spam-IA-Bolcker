@@ -48,6 +48,10 @@ export const tarjetaDe = (f: FuenteConsulta): TarjetaFuente => {
   }
 };
 
+/** Un extranjero no se pregunta al servidor: la CNMC solo tiene la numeración española. */
+export const TEXTO_EXTRANJERO =
+  'Número extranjero: el registro de la CNMC solo tiene números españoles.';
+
 /** Cuando la app no llega al servidor. Los enlaces siguen funcionando. */
 export const textoSinServidor = (motivo: MotivoSinConsulta): string => {
   switch (motivo) {

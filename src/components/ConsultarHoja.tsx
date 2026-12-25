@@ -6,12 +6,12 @@ import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, StyleS
          TouchableOpacity, View } from 'react-native';
 import backendSyncService, { ResultadoConsulta } from '../services/BackendSyncService';
 import { databaseService } from '../services/DataBaseService';
-import { tarjetaDe, textoSinServidor } from '../utils/consulta';
-import { AVISO_PRIVACIDAD, CLAVE_AVISO_VISTO, FUENTES_NAVEGADOR, FuenteNavegador,
-         formatearNumero } from '../utils/fuentesConsulta';
+import { TEXTO_EXTRANJERO, tarjetaDe, textoSinServidor } from '../utils/consulta';
+import { AVISO_PRIVACIDAD, CLAVE_AVISO_VISTO, FuenteNavegador, esExtranjero, formatearNumero,
+         fuentesPara } from '../utils/fuentesConsulta';
 
 type Props = {
-  /** Los 9 dígitos, ya normalizados; null = hoja cerrada */
+  /** Ya en forma canónica; null = hoja cerrada */
   numero: string | null;
   onClose: () => void;
 };
@@ -23,6 +23,7 @@ const ConsultarHoja: React.FC<Props> = ({ numero, onClose }) => {
     if (!numero) return;
     let vigente = true;
     setResultado(null);
+    if (esExtranjero(numero)) return;
     backendSyncService.getConsulta(numero).then(r => { if (vigente) setResultado(r); });
     return () => { vigente = false; };
   }, [numero]);
@@ -62,7 +63,11 @@ const ConsultarHoja: React.FC<Props> = ({ numero, onClose }) => {
         <ScrollView contentContainerStyle={styles.contenido}>
           <Text style={styles.titulo}>🔍 {numero ? formatearNumero(numero) : ''}</Text>
 
-          {resultado === null ? (
+          {numero && esExtranjero(numero) ? (
+            <View style={styles.tarjeta}>
+              <Text style={styles.textoTarjeta}>{TEXTO_EXTRANJERO}</Text>
+            </View>
+          ) : resultado === null ? (
             <View style={styles.cargando}>
               <ActivityIndicator />
               <Text style={styles.textoCargando}>Consultando tu servidor…</Text>
@@ -86,7 +91,7 @@ const ConsultarHoja: React.FC<Props> = ({ numero, onClose }) => {
           )}
 
           <Text style={styles.subtitulo}>Consultar en (se abre tu navegador):</Text>
-          {FUENTES_NAVEGADOR.map(f => (
+          {fuentesPara(numero ?? '').map(f => (
             <TouchableOpacity key={f.id} style={styles.fuente} onPress={() => pulsarFuente(f)}>
               <Text style={styles.fuenteNombre}>{f.nombre}</Text>
               <Text style={styles.fuenteDominio}>{f.dominio} ↗</Text>

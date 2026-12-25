@@ -275,7 +275,7 @@ public class AnswerHangupModule extends ReactContextBaseJavaModule {
     @ReactMethod
     public void testPrefixBlocking(String phoneNumber, Promise promise) {
         try {
-            String cleaned = phoneNumber.replaceAll("[^0-9]", "");
+            String cleaned = NumeroTelefono.nacional(phoneNumber);
 
             WritableMap result = Arguments.createMap();
             result.putString("originalNumber", phoneNumber);

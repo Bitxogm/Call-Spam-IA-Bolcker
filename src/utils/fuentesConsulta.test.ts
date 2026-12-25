@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FUENTES_NAVEGADOR, numeroConsultable, formatearNumero, AVISO_PRIVACIDAD } from './fuentesConsulta';
+import { FUENTES_NAVEGADOR, esExtranjero, fuentesPara, numeroConsultable, formatearNumero, AVISO_PRIVACIDAD } from './fuentesConsulta';
 
 const url = (id: string, n: string) => FUENTES_NAVEGADOR.find(f => f.id === id)!.url(n);
 
@@ -43,6 +43,29 @@ describe('numeroConsultable', () => {
     for (const malo of ['Desconocido', 'Privado', '', null, undefined, '11887', '1004']) {
       expect(numeroConsultable(malo as any)).toBeNull();
     }
+  });
+});
+
+describe('números extranjeros', () => {
+  it('se consultan con su prefijo, no como un español', () => {
+    expect(numeroConsultable('+31 6 19500457')).toBe('+31619500457');
+    expect(numeroConsultable('0031619500457')).toBe('+31619500457');
+  });
+
+  it('esExtranjero', () => {
+    expect(esExtranjero('+31619500457')).toBe(true);
+    expect(esExtranjero('619500457')).toBe(false);
+  });
+
+  it('solo las webs que admiten otro país, con el prefijo de ese país', () => {
+    expect(fuentesPara('+31619500457').map(f => [f.id, f.url('+31619500457')])).toEqual([
+      ['spamcalls', 'https://spamcalls.net/es/num/31619500457'],
+      ['google', 'https://www.google.com/search?q=%22%2B31619500457%22'],
+    ]);
+  });
+
+  it('un español, las cuatro de siempre', () => {
+    expect(fuentesPara('600000565')).toEqual(FUENTES_NAVEGADOR);
   });
 });
 

@@ -6,7 +6,9 @@
 //
 // Fuera, a propósito: TelefonoSpam y QuiénLlama publican los números más buscados,
 // y una consulta de buena fe (tu médico, un vecino) podría acabar ahí.
-import { normalizarNumero } from './listaNegra';
+import { esExtranjero, normalizarNumero } from './listaNegra';
+
+export { esExtranjero };
 
 export type FuenteNavegador = {
   id: string;
@@ -14,6 +16,8 @@ export type FuenteNavegador = {
   /** Lo que se enseña en el botón: a dónde lleva */
   dominio: string;
   url: (numero: string) => string;
+  /** Su URL admite números de otros países (con el prefijo) */
+  extranjeros?: boolean;
 };
 
 export const FUENTES_NAVEGADOR: FuenteNavegador[] = [
@@ -23,11 +27,15 @@ export const FUENTES_NAVEGADOR: FuenteNavegador[] = [
   { id: 'listaspam', nombre: 'ListaSpam', dominio: 'listaspam.com',
     url: n => `https://www.listaspam.com/busca.php?Telefono=${n}` },
   // Verificada en el móvil el 06/12/2026, con el 34 delante
-  { id: 'spamcalls', nombre: 'spamcalls', dominio: 'spamcalls.net',
-    url: n => `https://spamcalls.net/es/num/34${n}` },
-  { id: 'google', nombre: 'Google', dominio: 'google.com',
+  { id: 'spamcalls', nombre: 'spamcalls', dominio: 'spamcalls.net', extranjeros: true,
+    url: n => `https://spamcalls.net/es/num/${esExtranjero(n) ? n.slice(1) : `34${n}`}` },
+  { id: 'google', nombre: 'Google', dominio: 'google.com', extranjeros: true,
     url: n => `https://www.google.com/search?q=${encodeURIComponent(`"${n}"`)}` },
 ];
+
+/** Las fuentes que sirven para ese número (ya canónico). */
+export const fuentesPara = (numero: string): FuenteNavegador[] =>
+  FUENTES_NAVEGADOR.filter(f => f.extranjeros || !esExtranjero(numero));
 
 export const AVISO_PRIVACIDAD =
   'Al pulsar una fuente, se abre su web en tu navegador con este número. Ese sitio ' +
@@ -36,10 +44,10 @@ export const AVISO_PRIVACIDAD =
 /** Clave en app_settings: el aviso de privacidad sale solo la primera vez. */
 export const CLAVE_AVISO_VISTO = 'aviso_consultar_visto';
 
-/** Los 9 dígitos que se pueden consultar, o null (número oculto, corto…). */
+/** El número canónico, si se puede consultar; null si no (oculto, corto…). */
 export const numeroConsultable = (numero: string | null | undefined): string | null => {
   const n = normalizarNumero(numero ?? '');
-  return /^\d{9}$/.test(n) ? n : null;
+  return /^(\d{9}|\+(?!34)\d{8,15})$/.test(n) ? n : null;
 };
 
 /** "600000565" → "600 00 05 65", para la cabecera de la hoja. */
