@@ -42,6 +42,11 @@ tabla de ramas y las ideas descartadas a `docs/`, y la exposición de la API y l
 a `.claude/rules/vps-backend.md`. Desde esta sesión la app se prueba en el Samsung Galaxy
 Note 20 y el Pixel 8 hace de spammer (antes era al revés).
 
+**Sesión 25 diciembre 2026:** números en forma canónica, interruptor de extranjeros,
+rediseño de la app y despliegue del servidor (`DEPLOY-20261225.md`, verificado). APK probado
+en el Note 20 y el Pixel; detalle en "Roadmap completado". El panel de NPM (puerto 81), que
+figuraba como deuda crítica, está cerrado: comprobado desde fuera, no responde.
+
 Sobre el origen de `CLAUDE.md`: llegar al Modo 2 funcional costó mucho trabajo, y el
 documento nació para que ese conocimiento no se perdiera.
 
@@ -61,6 +66,17 @@ documento nació para que ese conocimiento no se perdiera.
 ---
 
 ## Roadmap completado
+
+- ~~**Rediseño de la app**~~ ✅ **25 dic. 2026.** Inicio con el estado, el modo y las últimas llamadas; Filtros y Ajustes separados; tema de día, de noche y automático.
+  - **Cambio de modo:** avisa si no llega al operador o al servidor (`CambioModo.ts`). Antes fallaba en silencio.
+  - **Limpieza:** fuera `ContactService.ts` (duplicado de `ContactsService.ts`) y el botón de desarrollo "Simular bloqueo". `WhitelistScreen` pasa a ser `FiltrosScreen`.
+  - Specs `docs/specs/inicio.md` y `docs/specs/ajustes-y-tema.md`.
+
+- ~~**Bloquear extranjeros**~~ ✅ **25 dic. 2026.** Interruptor contra el *wangiri*, con países permitidos. En los modos 2 y 3 bloquea sin rechazar: rechazar da "ocupado", el desvío `*67*` salta y la llamada acabaría en Manolo. Queda la prueba con una llamada extranjera real. Spec `docs/specs/extranjeros.md`.
+
+- ~~**Números en forma canónica**~~ ✅ **25 dic. 2026.** Todo número se recortaba a sus 9 últimas cifras, y `+31619500457` pasaba a ser el móvil español `619500457`. Ahora los extranjeros conservan `+` y prefijo en la app, el filtro nativo y el servidor, y `/consulta` devuelve 400 con ellos.
+
+- ~~**Aviso de la CNMC a los 3 días**~~ ✅ **25 dic. 2026.** El healthcheck avisa a los 3 días sin una comprobación buena; "Consultar" sigue dando los datos hasta los 7.
 
 - ~~**"Consultar" con varias fuentes**~~ ✅ **6 dic. 2026.** El botón del historial abre una hoja con dos partes:
   - **una tarjeta con el Registro de Numeración de la CNMC:** datos abiertos que el servidor descarga una vez al día, si han cambiado (`numeracion.py`, `manolo-numeracion.timer`, `GET /consulta/<n>`). Dice el tipo (móvil, fijo con provincia, 806, 400, VoIP 51) y el operador asignado, y avisa si el rango no consta asignado. El número no sale del servidor;

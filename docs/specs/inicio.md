@@ -1,6 +1,6 @@
 # Spec — Pantalla de inicio
 
-> Estado: **implementado, sin probar en dispositivo** (25/12/2026). Paso 3 del rediseño; el 2 es `ajustes-y-tema.md`.
+> Estado: **implementado y probado en el Note 20 y el Pixel** (25/12/2026). Paso 3 del rediseño; el 2 es `ajustes-y-tema.md`.
 
 ## 1. Objetivo
 

@@ -48,8 +48,9 @@ Asterisk [from-zadarma]
 - **Plan B del Modo 3** (si cae TTS, Groq o Deepgram) y **healthcheck** cada 6 h con aviso por email: `.claude/rules/vps-backend.md`.
 - **Lista negra externa** (fase 1 en producción desde el 29/11/2026, la app aún no la usa). Recoge las denuncias recientes de TelefonoSpam; el ranking (`/top-spam`) devuelve 0 números desde el 05/12 (causa sin determinar) y es secundario. Los bloqueos se detectan y se respetan, nunca se evaden (ADR-002). `listas_externas.py` + `manolo-listas.timer` a diario, `listas.db`, `GET /blacklist`. Spec `docs/specs/lista-negra-externa.md`, ADR-001 en `docs/decisions.md`; endpoints y variables `LISTAS_*` en `.claude/rules/vps-backend.md`.
 - **"Consultar" del historial** (en producción desde el 06/12/2026): dato del Registro de Numeración de la CNMC (`numeracion.py` + `manolo-numeracion.timer`, `GET /consulta/<n>`, sin enviar el número a nadie) y enlaces a tellows, ListaSpam, spamcalls y Google en el navegador del usuario. Spec `docs/specs/consultar.md`.
-- **Extranjeros** (sin probar en dispositivo, 25/12/2026): interruptor en "Filtros", apagado por defecto, que bloquea sin aviso a los que no están en contactos ni en un país permitido. En los modos 2 y 3 se bloquea **sin rechazar**: rechazar activa el desvío `*67*` y acabaría en Manolo. Orden de decisión en `FiltroLlamadas.java`. Spec `docs/specs/extranjeros.md`.
-- **Pantallas y tema día/noche** (sin probar en dispositivo, 25/12/2026): los colores solo se escriben en `src/theme/paleta.ts` (un test lo comprueba). `src/utils/ordenFiltros.ts` repite el orden de `FiltroLlamadas.decidir()`: si cambia uno, cambia el otro. Iconos: fuente en `datos-compartidos/fonts` (`@expo/vector-icons` saldría en blanco, `build-fresh.sh` no copia fuentes). Specs `docs/specs/ajustes-y-tema.md` e `inicio.md`.
+- **Extranjeros** (en el APK del 25/12/2026, probado en los dos móviles; no consta aún una llamada real desde un número extranjero): interruptor en "Filtros", apagado por defecto, que bloquea sin aviso a los que no están en contactos ni en un país permitido. En los modos 2 y 3 se bloquea **sin rechazar**: rechazar activa el desvío `*67*` y acabaría en Manolo. Orden de decisión en `FiltroLlamadas.java`. Spec `docs/specs/extranjeros.md`.
+- **Números en forma canónica** (en producción desde el 25/12/2026): españoles, 9 cifras; extranjeros, `+` y prefijo. Lo aplican por separado `NumeroTelefono.java`, `normalizarNumero()` y el servidor: si cambia uno, cambian los tres.
+- **Pantallas y tema día/noche** (probado en dispositivo el 25/12/2026): los colores solo se escriben en `src/theme/paleta.ts` (un test lo comprueba). `src/utils/ordenFiltros.ts` repite el orden de `FiltroLlamadas.decidir()`: si cambia uno, cambia el otro. Iconos: fuente en `datos-compartidos/fonts` (`@expo/vector-icons` saldría en blanco, `build-fresh.sh` no copia fuentes). Specs `docs/specs/ajustes-y-tema.md` e `inicio.md`.
 - **API de control:** `control_api.py` en `https://manolo.bitxodev.com` (Cloudflare → NPM → Flask en el bridge Docker). El 5000 **no** se abre a Internet. Endpoints, exposición y lección 4: `.claude/rules/vps-backend.md`.
 - ⚠️ **Problema conocido, LaLiga:** durante los partidos los operadores bloquean IPs de Cloudflare y el móvil no llega a la API (el Historial avisa "Servidor: sin respuesta en 5 s"). **Los cambios de modo tampoco llegan**: la app lo avisa y hay que repetirlos. Se usa VPN esos días. Cloudflare se queda: oculta la IP del VPS y aplica el rate limit, también a las otras apps del dominio.
 - **Mensaje fijo:** `/usr/share/asterisk/sounds/es` y `lang='es'` explícito: `.claude/rules/vps-backend.md`.
@@ -80,7 +81,7 @@ Asterisk [from-zadarma]
 | `EXPO_PUBLIC_VPS_URL` | URL pública de `control_api.py`. `https` obligatorio: el release de Android bloquea el tráfico en claro |
 | `EXPO_PUBLIC_CONTROL_API_TOKEN` | Igual que `CONTROL_API_TOKEN` del VPS |
 
-⚠️ **El token acaba dentro del APK:** `EXPO_PUBLIC_*` se incrusta en el bundle al compilar, y cualquiera con el APK puede sacarlo (así acabaron las claves de Gemini y ElevenLabs en el historial de git). Aceptable mientras la app no se distribuya. Solución: punto 2 del roadmap. Rotación: `docs/runbooks/rotar-token.md`.
+⚠️ **El token acaba dentro del APK:** `EXPO_PUBLIC_*` se incrusta en el bundle al compilar, y cualquiera con el APK puede sacarlo (así acabaron las claves de Gemini y ElevenLabs en el historial de git). Aceptable mientras la app no se distribuya. Solución: punto 1 del roadmap. Rotación: `docs/runbooks/rotar-token.md`.
 
 **VPS** (`<BRIDGE_DIR>/.env`, `chmod 600`):
 
@@ -160,13 +161,12 @@ Estado del desvío en el operador: marcar `*#67#` en el teclado del teléfono.
 
 **Valores hardcodeados:** los de la app en `.claude/rules/android-calls.md`; los del VPS en `.claude/rules/vps-backend.md`.
 
-**Lecciones:** 1, 3 y 4 en `.claude/rules/vps-backend.md`; 2 en `.claude/rules/android-calls.md`; "UFW y Docker" en `~/claude-config/projects/bitxodev-vps/CLAUDE.md` (afecta a todo el VPS).
+**Lecciones:** 1, 3 y 4 en `.claude/rules/vps-backend.md`; 2 en `.claude/rules/android-calls.md`; "UFW y Docker" en `projects/bitxodev-vps/CLAUDE.md` del repo privado `claude-config` (afecta a todo el VPS).
 
 ## 7. Deuda técnica (verificada en código)
 
 ### Crítica
 
-- [ ] **🔴 Panel de NPM (puerto 81) accesible desde Internet.** Afecta a todo el VPS: detalle y arreglo en `~/claude-config/projects/bitxodev-vps/CLAUDE.md`.
 - [ ] **Una sola llamada concurrente en `manolo_ari.py`.** Puerto UDP fijo (7000) + estado global: con dos llamadas simultáneas la segunda pisa a la primera. Es el bloqueante real para cualquier uso más allá del propio Víctor.
 
 ### Importante
@@ -185,13 +185,12 @@ Estado del desvío en el operador: marcar `*#67#` en el teclado del teléfono.
 
 En orden de prioridad; el detalle está en la sección 7.
 
-1. **🔴 Cerrar el panel de NPM** (detalle en `bitxodev-vps`). Nada de lo demás importa hasta que eso esté resuelto.
-2. **Token fuera del APK (`EncryptedSharedPreferences`).** Campo en Ajustes donde se pega el token una vez, guardado cifrado vía módulo nativo: deja de estar en el APK y en el repo, y rotarlo no exige recompilar. Coste: un `TextInput`, dos métodos en Java y leerlo desde `BackendSyncService`.
-3. **Asignación dinámica de puertos UDP en `manolo_ari.py`.**
-4. **Medir latencia por turno** (audio → STT → LLM → TTS → primer RTP de vuelta).
-5. **Limpiar residuos IVR** y después los 6 permisos del manifest.
-6. **Arreglar o retirar `scripts/check-secrets.sh`.**
-7. **Orden del flujo de verificación: que los contactos ganen a los premium.** En `FiltroLlamadas.decidir()` el orden real es blacklist → oculto/privado → prefijos premium y call center → contactos → prefijo 400 → extranjeros → Modo Radical, así que un contacto con un 900 se bloquea. Mover los premium detrás de contactos, también en `ordenFiltros.ts`; toca el núcleo de decisión de spam, así que prueba en dispositivo.
+1. **Token fuera del APK (`EncryptedSharedPreferences`).** Campo en Ajustes donde se pega el token una vez, guardado cifrado vía módulo nativo: deja de estar en el APK y en el repo, y rotarlo no exige recompilar. Coste: un `TextInput`, dos métodos en Java y leerlo desde `BackendSyncService`.
+2. **Asignación dinámica de puertos UDP en `manolo_ari.py`.**
+3. **Medir latencia por turno** (audio → STT → LLM → TTS → primer RTP de vuelta).
+4. **Limpiar residuos IVR** y después los 6 permisos del manifest.
+5. **Arreglar o retirar `scripts/check-secrets.sh`.**
+6. **Orden del flujo de verificación: que los contactos ganen a los premium.** En `FiltroLlamadas.decidir()` el orden real es blacklist → oculto/privado → prefijos premium y call center → contactos → prefijo 400 → extranjeros → Modo Radical, así que un contacto con un 900 se bloquea. Mover los premium detrás de contactos, también en `ordenFiltros.ts`; toca el núcleo de decisión de spam, así que prueba en dispositivo.
 
 ### Pendiente de revisar
 

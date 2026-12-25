@@ -1,6 +1,6 @@
 # Spec — Filtros, Ajustes y modo día/noche
 
-> Estado: **implementado, sin probar en dispositivo** (25/12/2026). Es el paso 2 del rediseño; el paso 3 es la pantalla de inicio.
+> Estado: **implementado y probado en el Note 20 y el Pixel** (25/12/2026). Es el paso 2 del rediseño; el paso 3 es la pantalla de inicio.
 
 ## 1. Objetivo
 

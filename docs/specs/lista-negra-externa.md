@@ -333,7 +333,7 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 | **Desvío "si está ocupado"** mete llamadas legítimas en "atendidas" | Umbral de 2 días, etiqueta propia; riesgo asumido (sección 9) |
 | **La lista externa se cuela en la manual** por la sincronización única | Lista separada (ADR-001) y un test específico |
 | **Bloqueo de LaLiga:** los operadores bloquean IPs de Cloudflare y la app no llega a la API | La sincronización falla, se usa la lista anterior y el aviso lo distingue de un fallo del scraper |
-| **Se toca el orden de decisión** (núcleo del bloqueo) | Función pura con JUnit y prueba en el dispositivo; relacionado con el punto 8 del roadmap |
+| **Se toca el orden de decisión** (núcleo del bloqueo) | Función pura con JUnit y prueba en el dispositivo; relacionado con "Orden del flujo de verificación" del roadmap |
 
 ## 13. Decisiones tomadas (revisión del 29/11/2026)
 

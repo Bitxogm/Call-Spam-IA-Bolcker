@@ -1,6 +1,6 @@
 # Spec — Bloquear extranjeros que no estén en contactos
 
-> Estado: **implementado, sin probar en dispositivo** (25/12/2026). Va en el mismo APK que el arreglo de los números extranjeros.
+> Estado: **implementado** (25/12/2026). El APK está probado en el Note 20 y el Pixel sin incidencias; de la sección 8 no consta aún la llamada desde un número extranjero (pasos 1 a 5).
 
 ## 1. Objetivo
 
@@ -38,7 +38,7 @@ En la pantalla "Filtros", guardados en SharedPreferences (`spam_blocker_settings
 
 ## 4. Orden de decisión
 
-En `FiltroLlamadas.decidir()`. Gana la primera que se cumple:
+Orden final, en `FiltroLlamadas.decidir()` (las emergencias, antes, en `CallScreeningServiceImpl`). Gana la primera que se cumple. La pantalla Filtros enseña este mismo orden desde `src/utils/ordenFiltros.ts`: si cambia uno, cambia el otro.
 
 | # | Regla | Resultado |
 | --- | --- | --- |

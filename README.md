@@ -19,6 +19,7 @@ Bloqueador de llamadas spam para Android con tres modos de operación, incluido 
 ## Funciones de la app
 
 - **Bloqueo de spam:** lista negra, números ocultos, prefijos premium y de llamadas comerciales (400), contactos permitidos y Modo Radical (solo contactos).
+- **Bloquear extranjeros** (apagado por defecto): los números de fuera que no están en tus contactos no suenan ni dejan aviso de llamada perdida, para que no devuelvas la llamada a uno de pago. Puedes permitir países concretos. No pasan al contestador y quedan en el Historial con su país.
 - **Avisos en los modos 2 y 3:** una notificación por cada llamada que acaba en el servidor; al pulsarla se abre el Historial.
 - **"Pasar a Manolo":** mientras suena una llamada que la app no ha filtrado, la notificación ofrece pasarla al contestador ("Pasar a Manolo") o pasarla y bloquearla ("Pasar y bloquear").
 - **Historial:** llamadas bloqueadas en el teléfono y llamadas atendidas por el servidor, con qué personaje la atendió. Cada tarjeta lleva tres botones:
@@ -28,9 +29,9 @@ Bloqueador de llamadas spam para Android con tres modos de operación, incluido 
   - **🚫 Bloquear.**
   - **💬 Conversación** (llamadas del servidor): lo que oyó y dijo quien llamó, en burbujas. Solo texto; se borra a los 30 días.
 - **Lista negra única:** lo bloqueado desde una llamada y lo de "Gestionar números" es la misma lista.
+- **Inicio:** si todo está en orden y, si no, qué falla; el modo activo, que se cambia ahí mismo, y las últimas llamadas, con lo primero que dijo el spammer.
 - **Filtros:** los interruptores de bloqueo y el orden en que se decide cada llamada, en una sola pantalla.
-- **Modo día y noche:** en Ajustes, con opción automática que sigue al móvil.
-- **Inicio:** si todo está en orden, el modo activo y las últimas llamadas, con lo primero que dijo el spammer.
+- **Ajustes** (engranaje de Inicio): tema de día, de noche o automático, permisos, segundos antes de colgar y logs.
 - **Sello de compilación:** en Ajustes sale la fecha y hora del APK y si las pantallas vienen del propio APK.
 
 ---
@@ -170,6 +171,7 @@ El código está en `vps_backend/` y corre en el VPS como servicios de systemd. 
 npm test
 npx tsc --noEmit
 python3 -m unittest discover -s vps_backend/tests
+(cd android && ./gradlew :app:testDebugUnitTest)
 ```
 
 Los tests de las rutas de la API necesitan Flask. Sin él se saltan: un venv con `pip install flask` los ejecuta todos.
