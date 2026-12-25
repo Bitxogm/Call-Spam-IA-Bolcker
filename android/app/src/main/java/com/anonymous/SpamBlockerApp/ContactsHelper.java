@@ -27,6 +27,31 @@ public class ContactsHelper {
      * @return ContactInfo si existe, null si no está en contactos
      */
     public ContactInfo findContactByNumber(String rawNumber) {
+        try {
+            return buscar(rawNumber);
+        } catch (SecurityException e) {
+            Log.e(TAG, "❌ Permiso READ_CONTACTS no concedido", e);
+            return null;
+        } catch (Exception e) {
+            Log.e(TAG, "Error buscando contacto: " + rawNumber, e);
+            return null;
+        }
+    }
+
+    /**
+     * ¿Es un contacto? null si no se pudo mirar (sin permiso o error), para que quien
+     * pregunte no confunda "no lo sé" con "no".
+     */
+    public Boolean esContacto(String rawNumber) {
+        try {
+            return buscar(rawNumber) != null;
+        } catch (Exception e) {
+            Log.e(TAG, "No se pudo mirar si es contacto: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private ContactInfo buscar(String rawNumber) {
         if (rawNumber == null || rawNumber.isEmpty()) {
             Log.d(TAG, "Número vacío/nulo");
             return null;
@@ -40,64 +65,55 @@ public class ContactsHelper {
             return null;
         }
 
-        try {
-            // PhoneLookup.CONTENT_FILTER_URI maneja automáticamente:
-            // - Códigos de país (+34)
-            // - Prefijos locales (666 vs 0666)
-            // - Espacios y guiones
-            Uri uri = Uri.withAppendedPath(
-                PhoneLookup.CONTENT_FILTER_URI,
-                Uri.encode(rawNumber)
-            );
+        // PhoneLookup.CONTENT_FILTER_URI maneja automáticamente:
+        // - Códigos de país (+34)
+        // - Prefijos locales (666 vs 0666)
+        // - Espacios y guiones
+        Uri uri = Uri.withAppendedPath(
+            PhoneLookup.CONTENT_FILTER_URI,
+            Uri.encode(rawNumber)
+        );
 
-            String[] projection = new String[] {
-                PhoneLookup._ID,
-                PhoneLookup.DISPLAY_NAME,
-                PhoneLookup.NUMBER,
-                PhoneLookup.PHOTO_THUMBNAIL_URI
-            };
+        String[] projection = new String[] {
+            PhoneLookup._ID,
+            PhoneLookup.DISPLAY_NAME,
+            PhoneLookup.NUMBER,
+            PhoneLookup.PHOTO_THUMBNAIL_URI
+        };
 
-            Cursor cursor = context.getContentResolver().query(
-                uri,
-                projection,
-                null,
-                null,
-                null
-            );
+        Cursor cursor = context.getContentResolver().query(
+            uri,
+            projection,
+            null,
+            null,
+            null
+        );
 
-            if (cursor != null) {
-                try {
-                    if (cursor.moveToFirst()) {
-                        // Encontrado en contactos
-                        long contactId = cursor.getLong(cursor.getColumnIndexOrThrow(PhoneLookup._ID));
-                        String name = cursor.getString(cursor.getColumnIndexOrThrow(PhoneLookup.DISPLAY_NAME));
-                        String number = cursor.getString(cursor.getColumnIndexOrThrow(PhoneLookup.NUMBER));
+        if (cursor != null) {
+            try {
+                if (cursor.moveToFirst()) {
+                    // Encontrado en contactos
+                    long contactId = cursor.getLong(cursor.getColumnIndexOrThrow(PhoneLookup._ID));
+                    String name = cursor.getString(cursor.getColumnIndexOrThrow(PhoneLookup.DISPLAY_NAME));
+                    String number = cursor.getString(cursor.getColumnIndexOrThrow(PhoneLookup.NUMBER));
 
-                        int photoUriIndex = cursor.getColumnIndex(PhoneLookup.PHOTO_THUMBNAIL_URI);
-                        String photoUri = (photoUriIndex != -1 && !cursor.isNull(photoUriIndex))
-                            ? cursor.getString(photoUriIndex)
-                            : null;
+                    int photoUriIndex = cursor.getColumnIndex(PhoneLookup.PHOTO_THUMBNAIL_URI);
+                    String photoUri = (photoUriIndex != -1 && !cursor.isNull(photoUriIndex))
+                        ? cursor.getString(photoUriIndex)
+                        : null;
 
-                        Log.d(TAG, "✅ Contacto encontrado: " + name + " (" + number + ")");
+                    Log.d(TAG, "✅ Contacto encontrado: " + name + " (" + number + ")");
 
-                        return new ContactInfo(contactId, name, number, photoUri);
-                    } else {
-                        Log.d(TAG, "❌ No está en contactos: " + rawNumber);
-                        return null;
-                    }
-                } finally {
-                    cursor.close();
+                    return new ContactInfo(contactId, name, number, photoUri);
+                } else {
+                    Log.d(TAG, "❌ No está en contactos: " + rawNumber);
+                    return null;
                 }
-            } else {
-                Log.e(TAG, "Error: cursor null al buscar contacto");
-                return null;
+            } finally {
+                cursor.close();
             }
-        } catch (SecurityException e) {
-            Log.e(TAG, "❌ Permiso READ_CONTACTS no concedido", e);
-            return null;
-        } catch (Exception e) {
-            Log.e(TAG, "Error buscando contacto: " + rawNumber, e);
-            return null;
+        } else {
+            throw new IllegalStateException("cursor null al buscar contacto");
         }
     }
 

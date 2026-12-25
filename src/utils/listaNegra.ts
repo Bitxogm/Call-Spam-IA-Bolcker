@@ -33,8 +33,9 @@ export const normalizarNumero = (numero: string): string => {
   return cifras;
 };
 
-/** De un número ya canónico. */
-export const esExtranjero = (canonico: string): boolean => canonico.startsWith('+');
+/** De un número ya canónico. Un +34 de longitud rara no es un extranjero. */
+export const esExtranjero = (canonico: string): boolean =>
+  canonico.startsWith('+') && !canonico.startsWith('+34');
 
 export type PlanSincronizacion = {
   /** Bloqueados desde Java ("Pasar y bloquear"…) que no aparecen en la pantalla */

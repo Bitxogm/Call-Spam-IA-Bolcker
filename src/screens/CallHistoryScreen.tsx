@@ -17,6 +17,7 @@ import { blacklistService } from '../services/BlacklistService';
 import { databaseService } from '../services/DataBaseService';
 import ConsultarHoja from '../components/ConsultarHoja';
 import { numeroConsultable } from '../utils/fuentesConsulta';
+import { MOTIVO_EXTRANJERO, paisDelHistorial } from '../utils/paises';
 
 const CallHistoryScreen: React.FC = () => {
   const navigation = useNavigation<any>();
@@ -176,6 +177,8 @@ const CallHistoryScreen: React.FC = () => {
         return '#ffc107';
       case 'Premium':
         return '#fd7e14';
+      case MOTIVO_EXTRANJERO:
+        return '#dc3545';
       case 'Unknown':
         return '#6c757d';
       default:
@@ -193,6 +196,8 @@ const CallHistoryScreen: React.FC = () => {
         return '📵';
       case 'Premium':
         return '💰';
+      case MOTIVO_EXTRANJERO:
+        return '🌍';
       case 'Unknown':
         return '❓';
       default:
@@ -207,6 +212,7 @@ const CallHistoryScreen: React.FC = () => {
       case 'Notification':
         return '📲';
       case 'Blocked':
+      case 'Bloqueada sin aviso':
         return '🚫';
       default:
         return '📞';
@@ -282,6 +288,10 @@ const CallHistoryScreen: React.FC = () => {
                   </Text>
                 </View>
               </View>
+
+              {paisDelHistorial(record) && (
+                <Text style={styles.pais}>{paisDelHistorial(record)}</Text>
+              )}
 
               <View style={styles.callDetails}>
                 <Text style={styles.callTimestamp}>
@@ -461,6 +471,11 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 12,
     fontWeight: 'bold',
+  },
+  pais: {
+    fontSize: 14,
+    color: '#333',
+    marginBottom: 8,
   },
   callDetails: {
     flexDirection: 'row',

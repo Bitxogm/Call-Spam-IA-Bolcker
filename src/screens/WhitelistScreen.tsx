@@ -12,8 +12,10 @@ import {
 } from 'react-native';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 import ContactsService from '../services/ContactsService';
+import PaisesPermitidos from '../components/PaisesPermitidos';
+import { Pais } from '../utils/paises';
 
-const NUMEROS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣'];
+const NUMEROS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣'];
 
 type WhitelistScreenProps = {
   navigation: any;
@@ -22,6 +24,9 @@ type WhitelistScreenProps = {
 export default function WhitelistScreen({ navigation }: WhitelistScreenProps) {
   const [modoRadical, setModoRadical] = useState(false);
   const [bloquear400, setBloquear400] = useState(true);
+  const [bloquearExtranjeros, setBloquearExtranjeros] = useState(false);
+  // null = no se pudieron leer: no se deja editar, para no pisar los guardados
+  const [paisesPermitidos, setPaisesPermitidos] = useState<Pais[] | null>(null);
   const [hasContactsPermission, setHasContactsPermission] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -40,6 +45,8 @@ export default function WhitelistScreen({ navigation }: WhitelistScreenProps) {
 
       setModoRadical(radicalEnabled);
       setBloquear400(prefijo400Enabled);
+      setBloquearExtranjeros(await ContactsService.isBloquearExtranjerosEnabled());
+      setPaisesPermitidos(await ContactsService.getPaisesPermitidos());
 
       console.log(`🔧 Modo Radical: ${radicalEnabled ? 'ON' : 'OFF'}`);
     } catch (error) {
@@ -127,8 +134,44 @@ export default function WhitelistScreen({ navigation }: WhitelistScreenProps) {
     }
   };
 
-  // Los pasos después de contactos se corren uno cuando el 400 está activo
-  const paso = (n: number) => NUMEROS[n - 1 + (bloquear400 ? 1 : 0)];
+  /**
+   * Activa/desactiva el bloqueo de extranjeros. Al activarlo hace falta poder leer los
+   * contactos: sin ellos, el filtro nativo no aplica la regla
+   */
+  const toggleBloquearExtranjeros = async (value: boolean) => {
+    if (value && !hasContactsPermission) {
+      Alert.alert(
+        '⚠️ Permiso Requerido',
+        'Hace falta leer tus contactos para no bloquear a los que llamen desde el extranjero.',
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Conceder Permiso', onPress: requestContactsPermission }
+        ]
+      );
+      return;
+    }
+
+    setBloquearExtranjeros(value);
+    const success = await ContactsService.setBloquearExtranjeros(value);
+    if (!success) {
+      setBloquearExtranjeros(!value);
+      Alert.alert('❌ Error', 'No se pudo cambiar el bloqueo de extranjeros');
+    }
+  };
+
+  const cambiarPaises = async (paises: Pais[]) => {
+    const anteriores = paisesPermitidos;
+    setPaisesPermitidos(paises);
+    const success = await ContactsService.setPaisesPermitidos(paises);
+    if (!success) {
+      setPaisesPermitidos(anteriores);
+      Alert.alert('❌ Error', 'No se pudieron guardar los países permitidos');
+    }
+  };
+
+  // Los pasos después de contactos se corren uno por cada regla opcional activa
+  const pasoExtranjeros = NUMEROS[2 + (bloquear400 ? 1 : 0)];
+  const paso = (n: number) => NUMEROS[n - 1 + (bloquear400 ? 1 : 0) + (bloquearExtranjeros ? 1 : 0)];
 
   if (loading) {
     return (
@@ -226,6 +269,40 @@ export default function WhitelistScreen({ navigation }: WhitelistScreenProps) {
           </View>
         </View>
 
+        {/* Extranjeros */}
+        <View style={styles.card}>
+          <View style={styles.modoRadicalHeader}>
+            <View style={styles.modoRadicalInfo}>
+              <Text style={styles.cardTitle}>🌍 Bloquear extranjeros que no estén en contactos</Text>
+              <Text style={styles.cardText}>
+                Contra las llamadas perdidas de otros países que buscan que las devuelvas a un número de pago. No suenan ni dejan aviso, y quedan en el Historial.
+              </Text>
+            </View>
+            <Switch
+              trackColor={{ false: '#767577', true: '#ff4444' }}
+              thumbColor={bloquearExtranjeros ? '#f44336' : '#f4f3f4'}
+              ios_backgroundColor="#3e3e3e"
+              onValueChange={toggleBloquearExtranjeros}
+              value={bloquearExtranjeros}
+            />
+          </View>
+
+          {bloquearExtranjeros && (
+            <>
+              <View style={styles.warningBox}>
+                <Text style={styles.warningText}>
+                  ⚠️ También bloquea hoteles, mensajeros o empresas legítimas de fuera. Si esperas una llamada, permite su país.
+                </Text>
+              </View>
+              {paisesPermitidos ? (
+                <PaisesPermitidos permitidos={paisesPermitidos} onCambio={cambiarPaises} />
+              ) : (
+                <Text style={styles.warningText}>No se pudieron leer los países permitidos.</Text>
+              )}
+            </>
+          )}
+        </View>
+
         {/* Flujo de Verificación */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>📊 Flujo de Verificación</Text>
@@ -242,6 +319,12 @@ export default function WhitelistScreen({ navigation }: WhitelistScreenProps) {
               <View style={styles.flowStep}>
                 <Text style={styles.flowNumber}>3️⃣</Text>
                 <Text style={styles.flowText}>¿Empieza por 400 (llamada comercial)? → BLOQUEAR</Text>
+              </View>
+            )}
+            {bloquearExtranjeros && (
+              <View style={styles.flowStep}>
+                <Text style={styles.flowNumber}>{pasoExtranjeros}</Text>
+                <Text style={styles.flowText}>¿Es extranjero y su país no está permitido? → BLOQUEAR SIN AVISO</Text>
               </View>
             )}
             {modoRadical ? (

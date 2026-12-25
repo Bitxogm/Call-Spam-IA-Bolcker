@@ -1,6 +1,7 @@
 // CallScreeningServiceImpl.java
 package com.anonymous.SpamBlockerApp;
 
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -10,6 +11,10 @@ import android.util.Log;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * Service para detectar y filtrar llamadas entrantes (Android 10+)
@@ -72,10 +77,14 @@ public class CallScreeningServiceImpl extends CallScreeningService {
             return;
         }
 
-        // Verificar si es spam o desconocido
-        boolean isPotentialSpam = shouldShowNotification(callerNumber);
+        FiltroLlamadas.Decision decision = decidir(callerNumber);
 
-        if (isPotentialSpam) {
+        if (decision == FiltroLlamadas.Decision.EXTRANJERO) {
+            bloquearExtranjero(callDetails, callerNumber);
+            return;
+        }
+
+        if (decision.esSpam()) {
             Log.d(TAG, "🤖 SPAM POTENCIAL");
             showToast("🤖 SPAM DETECTADO: " + callerNumber);
             logsHelper.logWarning("SPAM detectado: " + callerNumber);
@@ -268,104 +277,65 @@ public class CallScreeningServiceImpl extends CallScreeningService {
                cleaned.equals("061");    // Urgencias médicas España
     }
 
-    /**
-     * Decide si mostrar notificación de spam
-     * ORDEN DE PRIORIDAD:
-     * 1. Blacklist (máxima prioridad, incluso sobre contactos)
-     * 2. Contactos (whitelist automática)
-     * 3. Modo Radical (si NO es contacto)
-     * 4. Números desconocidos/privados
-     * 5. Números premium (900, 902, etc.)
-     *
-     * (Lista antigua: el orden real es el del código de abajo. El prefijo 400
-     * va justo después de contactos.)
-     */
-    private boolean shouldShowNotification(String number) {
-        // 🚫 PRIORIDAD 1: BLACKLIST (incluso si es contacto) - TIEMPO: < 5ms
-        if (prefsHelper != null && prefsHelper.isInBlacklist(number)) {
-            Log.d(TAG, "🚫 Número en LISTA NEGRA - BLOQUEAR");
-            showToast("🚫 SPAM DETECTADO (Blacklist)");
-            return true;
-        }
+    /** Junta los datos y aplica el orden de decisión de FiltroLlamadas. */
+    private FiltroLlamadas.Decision decidir(String number) {
+        FiltroLlamadas.Decision decision = FiltroLlamadas.decidir(
+            number,
+            prefsHelper.isInBlacklist(number),
+            () -> contactsHelper.esContacto(number),
+            leerAjustes());
+        Log.d(TAG, "⚖️ Decisión para " + number + ": " + decision);
+        if (decision == FiltroLlamadas.Decision.LISTA_NEGRA) showToast("🚫 SPAM DETECTADO (Blacklist)");
+        if (decision == FiltroLlamadas.Decision.MODO_RADICAL) showToast("🚫 MODO RADICAL");
+        return decision;
+    }
 
-        // 📱 PRIORIDAD 2: Número desconocido/privado - TIEMPO: < 1ms
-        if (number.equals("Desconocido") || number.equals("Privado") ||
-            number.equals("Número oculto") || number.equals("Unknown") ||
-            number.equals("Oculto") || number.equals("Privada") ||
-            number.isEmpty() || number.equals("")) {
-            Log.d(TAG, "📱 Número desconocido - BLOQUEAR");
-            return true;
-        }
-
-        // 📞 PRIORIDAD 3: Números premium y comerciales - TIEMPO: < 1ms
-        // Solo números españoles: un +90 5… turco no es un 905
-        String prefijo = NumeroTelefono.prefijoBloqueado(number);
-        if (prefijo != null) {
-            Log.d(TAG, "📞 Prefijo premium o de call center: " + prefijo);
-            return true;
-        }
-
-        // 👤 PRIORIDAD 4: Verificar si está en CONTACTOS (Whitelist automática) - TIEMPO: 100ms - 1000ms
-        // Solo llegamos aquí si NO es blacklist, NO es oculto y NO es premium.
-        long startTime = System.currentTimeMillis();
-        boolean isContact = false;
-        ContactsHelper.ContactInfo contact = null;
+    /** Si algo falla al leerlos, valen los valores por defecto de cada ajuste. */
+    private FiltroLlamadas.Ajustes leerAjustes() {
+        FiltroLlamadas.Ajustes ajustes = new FiltroLlamadas.Ajustes();
         try {
-            contact = contactsHelper.findContactByNumber(number);
-            if (contact != null) {
-                isContact = true;
-                Log.d(TAG, "👤 ES CONTACTO: " + contact.name + " - PERMITIR (Búsqueda: " + (System.currentTimeMillis() - startTime) + "ms)");
-                // showToast("👤 Contacto: " + contact.name); // Quitamos toast para velocidad
-                return false;  // NO mostrar notificación, es contacto conocido
+            SharedPreferences prefs = getSharedPreferences("spam_blocker_settings", MODE_PRIVATE);
+            ajustes.prefijo400 = prefs.getBoolean(
+                CommercialPrefixRule.PREFS_KEY, CommercialPrefixRule.DEFAULT_ENABLED);
+            ajustes.modoRadical = prefs.getBoolean("modo_radical", false);
+            if (prefs.getBoolean(FiltroLlamadas.PREFS_EXTRANJEROS, FiltroLlamadas.EXTRANJEROS_POR_DEFECTO)) {
+                ajustes.paisesPermitidos = FiltroLlamadas.leerPaises(
+                    prefs.getString(FiltroLlamadas.PREFS_PAISES, ""));
+                ajustes.paises = new Paises(leerAsset(Paises.ASSET));
+                // Lo último: sin la tabla no se sabría qué países están permitidos
+                ajustes.extranjeros = true;
             }
         } catch (Exception e) {
-            Log.e(TAG, "Error verificando contactos: " + e.getMessage());
+            Log.e(TAG, "Error leyendo los ajustes: " + e.getMessage());
+            logsHelper.logError("Error leyendo los ajustes del filtro: " + e.getMessage());
         }
-        Log.d(TAG, "🔍 Búsqueda contactos completada en " + (System.currentTimeMillis() - startTime) + "ms");
-
-        // 📣 PRIORIDAD 5: PREFIJO 400 (comercial) - después de contactos, que siempre ganan
-        if (CommercialPrefixRule.shouldBlock(number, isContact, isPrefix400Enabled())) {
-            Log.d(TAG, "📣 Prefijo 400 (llamada comercial) - BLOQUEAR");
-            return true;
-        }
-
-        // 📵 PRIORIDAD 6: MODO RADICAL (solo si NO es contacto)
-        boolean modoRadical = isModoRadicalEnabled();
-        if (modoRadical && !isContact) {
-            Log.d(TAG, "🚫 MODO RADICAL ACTIVO - NO es contacto → BLOQUEAR");
-            showToast("🚫 MODO RADICAL");
-            return true;  // Mostrar notificación de spam
-        }
-
-        // ✅ Todo lo demás: Número normal
-        Log.d(TAG, "✅ Número normal: " + number);
-        return false;  // Número normal, no mostrar notificación
+        return ajustes;
     }
 
-    /**
-     * Verifica si el "Modo Radical" está activo.
-     * Modo Radical = Solo permitir llamadas de contactos, bloquear todo lo demás.
-     */
-    private boolean isModoRadicalEnabled() {
-        try {
-            return getSharedPreferences("spam_blocker_settings", MODE_PRIVATE)
-                .getBoolean("modo_radical", false);
-        } catch (Exception e) {
-            Log.e(TAG, "Error leyendo modo_radical: " + e.getMessage());
-            return false;
+    private String leerAsset(String nombre) throws IOException {
+        try (InputStream in = getAssets().open(nombre)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+            return out.toString("UTF-8");
         }
     }
 
     /**
-     * Bloqueo del prefijo 400, activado por defecto.
+     * No suena ni deja aviso de llamada perdida, que es el cebo del wangiri, y no pasa
+     * a Manolo (docs/specs/extranjeros.md, sección 5).
      */
-    private boolean isPrefix400Enabled() {
-        try {
-            return getSharedPreferences("spam_blocker_settings", MODE_PRIVATE)
-                .getBoolean(CommercialPrefixRule.PREFS_KEY, CommercialPrefixRule.DEFAULT_ENABLED);
-        } catch (Exception e) {
-            Log.e(TAG, "Error leyendo " + CommercialPrefixRule.PREFS_KEY + ": " + e.getMessage());
-            return CommercialPrefixRule.DEFAULT_ENABLED;
-        }
+    private void bloquearExtranjero(Call.Details callDetails, String number) {
+        AnswerHangupHelper.Mode modo = answerHangupHelper.getMode();
+        boolean rechazar = FiltroLlamadas.rechazarExtranjero(modo);
+        respondToCall(callDetails, new CallResponse.Builder()
+            .setDisallowCall(true)
+            .setRejectCall(rechazar)
+            .setSkipNotification(true)
+            .build());
+        callHistoryHelper.addSpamCall(
+            number, FiltroLlamadas.MOTIVO_EXTRANJERO, FiltroLlamadas.ACCION_EXTRANJERO);
+        logsHelper.logInfo("🌍 Extranjero desconocido bloqueado sin aviso: " + number
+            + " (" + modo.name() + ", " + (rechazar ? "rechazada" : "sin rechazar, para no activar el desvío") + ")");
     }
 }

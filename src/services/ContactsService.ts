@@ -1,5 +1,6 @@
 // ContactsService.ts
 import { NativeModules } from 'react-native';
+import { Pais, guardarPermitidos, leerPermitidos } from '../utils/paises';
 
 const { ContactsModule } = NativeModules;
 
@@ -98,6 +99,44 @@ class ContactsService {
       return true;
     }
   };
+
+  /**
+   * Activa o desactiva el bloqueo de extranjeros que no estén en contactos
+   */
+  setBloquearExtranjeros = async (enabled: boolean): Promise<boolean> => {
+    try {
+      await ContactsModule.setBloquearExtranjeros(enabled);
+      console.log(`🌍 Bloqueo de extranjeros ${enabled ? 'ACTIVADO' : 'DESACTIVADO'}`);
+      return true;
+    } catch (error) {
+      console.error('❌ Error configurando el bloqueo de extranjeros:', error);
+      return false;
+    }
+  };
+
+  /** Lee el bloqueo de extranjeros (desactivado por defecto). */
+  isBloquearExtranjerosEnabled = async (): Promise<boolean> => {
+    try {
+      return await ContactsModule.isBloquearExtranjerosEnabled();
+    } catch (error) {
+      console.error('❌ Error leyendo el bloqueo de extranjeros:', error);
+      return false;
+    }
+  };
+
+  setPaisesPermitidos = async (paises: Pais[]): Promise<boolean> => {
+    try {
+      await ContactsModule.setPaisesPermitidos(guardarPermitidos(paises));
+      return true;
+    } catch (error) {
+      console.error('❌ Error guardando los países permitidos:', error);
+      return false;
+    }
+  };
+
+  /** Lanza si no se pueden leer: con una lista vacía inventada, añadir uno borraría los demás. */
+  getPaisesPermitidos = async (): Promise<Pais[]> =>
+    leerPermitidos(await ContactsModule.getPaisesPermitidos());
 
   /**
    * Cuenta total de contactos (para estadísticas)

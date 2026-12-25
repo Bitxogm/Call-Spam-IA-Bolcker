@@ -45,6 +45,12 @@ public final class NumeroTelefono {
         return lista.contains(canonico(numero));
     }
 
+    /** Lleva un prefijo de país que no es el 34. Un +34 de longitud rara no es un extranjero. */
+    public static boolean esExtranjero(String numero) {
+        String canonico = canonico(numero);
+        return canonico.startsWith("+") && !canonico.startsWith("+34");
+    }
+
     /** El número español sin prefijo, o "" si es extranjero: para mirar prefijos españoles. */
     public static String nacional(String numero) {
         String canonico = canonico(numero);

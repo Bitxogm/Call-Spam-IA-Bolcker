@@ -124,6 +124,10 @@ android {
             useLegacyPackaging (findProperty('expo.useLegacyPackaging')?.toBoolean() ?: false)
         }
     }
+    sourceSets {
+        // Tabla de prefijos de país: la misma que importa la app (src/utils/paises.ts)
+        main.assets.srcDirs += '../../datos-compartidos'
+    }
     androidResources {
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
     }

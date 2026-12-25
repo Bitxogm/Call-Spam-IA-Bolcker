@@ -141,6 +141,59 @@ public class ContactsModule extends ReactContextBaseJavaModule {
     }
 
     /**
+     * Activa o desactiva el bloqueo de extranjeros que no estén en contactos
+     */
+    @ReactMethod
+    public void setBloquearExtranjeros(boolean enabled, Promise promise) {
+        try {
+            ajustes().edit().putBoolean(FiltroLlamadas.PREFS_EXTRANJEROS, enabled).apply();
+            promise.resolve(enabled);
+        } catch (Exception e) {
+            promise.reject("SET_BLOQUEAR_EXTRANJEROS_ERROR", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Lee el bloqueo de extranjeros (desactivado por defecto)
+     */
+    @ReactMethod
+    public void isBloquearExtranjerosEnabled(Promise promise) {
+        try {
+            promise.resolve(ajustes().getBoolean(
+                FiltroLlamadas.PREFS_EXTRANJEROS, FiltroLlamadas.EXTRANJEROS_POR_DEFECTO));
+        } catch (Exception e) {
+            promise.reject("IS_BLOQUEAR_EXTRANJEROS_ENABLED_ERROR", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Guarda los países permitidos: prefijos sin +, separados por comas ("31,44")
+     */
+    @ReactMethod
+    public void setPaisesPermitidos(String prefijos, Promise promise) {
+        try {
+            ajustes().edit().putString(FiltroLlamadas.PREFS_PAISES, prefijos).apply();
+            promise.resolve(true);
+        } catch (Exception e) {
+            promise.reject("SET_PAISES_PERMITIDOS_ERROR", e.getMessage(), e);
+        }
+    }
+
+    @ReactMethod
+    public void getPaisesPermitidos(Promise promise) {
+        try {
+            promise.resolve(ajustes().getString(FiltroLlamadas.PREFS_PAISES, ""));
+        } catch (Exception e) {
+            promise.reject("GET_PAISES_PERMITIDOS_ERROR", e.getMessage(), e);
+        }
+    }
+
+    private SharedPreferences ajustes() {
+        return getReactApplicationContext()
+            .getSharedPreferences(PREFS_NAME, ReactApplicationContext.MODE_PRIVATE);
+    }
+
+    /**
      * Cuenta total de contactos (para stats)
      */
     @ReactMethod
