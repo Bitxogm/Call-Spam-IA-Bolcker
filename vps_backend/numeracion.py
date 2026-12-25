@@ -31,7 +31,8 @@ STATE_PATH = os.path.join(BRIDGE_DIR, 'numeracion_state.json')
 URL = 'https://numeracionyoperadores.cnmc.es/bd-num.zip'
 USER_AGENT = listas_externas.USER_AGENT
 TIMEOUT_S = 30
-DIAS_SIN_DATOS = 7
+DIAS_SIN_DATOS = 7      # /consulta deja de dar los datos: 'sin_datos'
+DIAS_AVISO = 3          # el healthcheck avisa antes, con los datos aún en uso
 
 FUENTE = 'cnmc_registro'
 NOMBRE = 'CNMC · Registro de numeración'
@@ -249,13 +250,13 @@ def save_state(state, ruta=None):
     os.replace(tmp, ruta)
 
 
-def datos_al_dia(state, ahora):
-    """Hubo una comprobación buena (descarga o 304) en los últimos DIAS_SIN_DATOS días."""
+def datos_al_dia(state, ahora, dias=DIAS_SIN_DATOS):
+    """Hubo una comprobación buena (descarga o 304) en los últimos `dias` días."""
     try:
         ultima = datetime.fromisoformat(state.get('ultima_ok') or '')
     except ValueError:
         return False
-    return ahora - ultima < timedelta(days=DIAS_SIN_DATOS)
+    return ahora - ultima < timedelta(days=dias)
 
 
 def consultar(numero, ahora=None, db_path=None, state_path=None):

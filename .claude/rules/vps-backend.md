@@ -30,7 +30,7 @@ paths: ["vps_backend/**"]
 
 - `manolo-numeracion.timer` a las 05:15 (+30 min al azar): descarga `bd-num.zip` (datos abiertos, unos 120 KB) **solo si ha cambiado** (`If-Modified-Since`), con el User-Agent honesto y un solo intento. Carga los rangos en `<BRIDGE_DIR>/numeracion.db` en una tabla nueva y la cambia al final: una carga mala nunca la deja vacía
 - Formato: un `.txt` por tipo, ISO-8859-1, `#` de separador, columnas distintas en cada fichero (detalle en la spec `consultar.md`). Solo trae rangos con titular: lo que no aparece está libre (`no_consta`)
-- Si la CNMC bloquea: `bloqueada`, sin evadir (ADR-002), datos anteriores y email una vez. El healthcheck ("Numeración CNMC") avisa con datos de más de 7 días
+- Si la CNMC bloquea: `bloqueada`, sin evadir (ADR-002), datos anteriores y email una vez. El healthcheck ("Numeración CNMC") avisa a los 3 días sin una comprobación buena (`DIAS_AVISO`); `/consulta` los da hasta los 7 (`DIAS_SIN_DATOS`)
 - ⚠️ No usar las APIs internas de su web (`/api/numeracion/...`, `/api/portabilidad/...`): no son un servicio publicado y la portabilidad va con CAPTCHA
 
 ## Conversaciones (`conversaciones.py`)

@@ -105,7 +105,7 @@ Un módulo nuevo, `numeracion.py` (solo librería estándar), y un timer, `manol
   - queda `bloqueada` y se avisa por email una vez;
   - los datos anteriores se quedan y se vuelve a intentar al día siguiente. No hace falta pausa: es una petición al día y como mucho baja un fichero.
 - **Estado** en `/root/ai_bridge/numeracion_state.json`: `ok`, `bloqueada`, `formato_cambiado` o `error_red`, la fecha de los datos y el `Last-Modified`. Emails solo al cambiar de estado.
-- **El healthcheck** avisa (check "Numeración CNMC") si no hay datos o tienen más de 7 días.
+- **El healthcheck** avisa (check "Numeración CNMC") si no hay datos o llevan 3 días sin una comprobación buena. "Consultar" los sigue dando hasta los 7, así que hay margen para arreglarlo.
 
 ### 3.3 Búsqueda
 

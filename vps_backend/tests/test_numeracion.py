@@ -373,6 +373,20 @@ class CheckHealthcheck(Base):
             r = asyncio.run(hc.run_checks({'Numeración CNMC': hc.check_numeracion}))
             self.assertIsNone(r['Numeración CNMC'])
 
+    def test_avisa_a_los_3_dias_y_consultar_sigue_hasta_los_7(self):
+        from _stubs import manolo_ari  # noqa: F401  (healthcheck lo importa)
+        import healthcheck as hc
+        ahora = datetime.now(timezone.utc)
+        # días desde la última comprobación buena: (avisa, /consulta da los datos)
+        casos = {2.9: (False, True), 3.1: (True, True), 6.9: (True, True), 7.1: (True, False)}
+        for dias, (avisa, sirve) in casos.items():
+            state = {'ultima_ok': (ahora - timedelta(days=dias)).isoformat()}
+            with self.subTest(dias), patch.object(nu, 'load_state', return_value=state), \
+                    patch.object(hc, 'log'):
+                r = asyncio.run(hc.run_checks({'Numeración CNMC': hc.check_numeracion}))
+                self.assertEqual(r['Numeración CNMC'] is not None, avisa)
+                self.assertEqual(nu.datos_al_dia(state, ahora), sirve)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -180,9 +180,10 @@ async def check_lista_externa():
 
 
 async def check_numeracion():
-    """Datos de la CNMC para "Consultar": falla si no hay o tienen más de 7 días."""
+    """Datos de la CNMC para "Consultar": falla si no hay o llevan DIAS_AVISO días sin
+    comprobarse. "Consultar" los sigue dando hasta DIAS_SIN_DATOS."""
     state = numeracion.load_state()
-    if not numeracion.datos_al_dia(state, datetime.now(timezone.utc)):
+    if not numeracion.datos_al_dia(state, datetime.now(timezone.utc), numeracion.DIAS_AVISO):
         ultima = state.get('ultima_ok')
         raise RuntimeError(f'sin datos buenos desde {ultima}' if ultima
                            else 'nunca se ha descargado (¿está activo manolo-numeracion.timer?)')
