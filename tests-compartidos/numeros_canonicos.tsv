@@ -1,0 +1,39 @@
+# Forma canónica de un número. La leen los tests de la app (Vitest), de Android (JUnit) y del
+# servidor (unittest): las tres funciones tienen que dar lo mismo. entrada<TAB>resultado
+# Extranjeros: E.164 completo, nunca se recortan
++31 6 19500457	+31619500457
+0031619500457	+31619500457
++31619500457	+31619500457
+00 31 (6) 195-004.57	+31619500457
+(+31) 6 19500457	+31619500457
++44 20 7946 0958	+442079460958
++1 (202) 555-0143	+12025550143
++90 532 000 00 00	+905320000000
++37120000000	+37120000000
++376 312 345	+376312345
+# El prefijo 34 lleva 9 cifras detrás; +34 solo no basta para recortar un número más largo
++346000000001	+346000000001
+# Sin + ni 00, pero con más cifras que un número español: lleva prefijo de país
+31619500457	+31619500457
+# Españoles: 9 cifras sin prefijo
++34 600 000 000	600000000
+0034600000000	600000000
+600 00 00 00	600000000
+600000000	600000000
+34600000000	600000000
++34 (600) 00-00.00	600000000
+900-123-456	900123456
++34400123456	400123456
+# 9 cifras sin prefijo: español, también si coincide con el final de uno extranjero
+619500457	619500457
+346000000	346000000
+# Cortos, tal cual
+112	112
+016	016
++34112	112
+11887	11887
+116111	116111
+# Sin cifras
+Desconocido	
+	
++	

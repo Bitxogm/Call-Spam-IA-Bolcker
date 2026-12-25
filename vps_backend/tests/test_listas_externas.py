@@ -120,11 +120,21 @@ class ConBase(unittest.TestCase):
 
 
 # ── Números ──────────────────────────────────────────────────────
+# La misma tabla que prueban la app (listaNegra.test.ts) y Android (NumeroTelefonoTest)
+CASOS_CANONICOS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                               '..', '..', 'tests-compartidos', 'numeros_canonicos.tsv')
+
+
 class Numeros(unittest.TestCase):
     def test_normalizar_como_la_app(self):
-        self.assertEqual(le.normalizar('+34 600 00 05 65'), '600000565')
-        self.assertEqual(le.normalizar('0034600000565'), '600000565')
-        self.assertEqual(le.normalizar('112'), '112')
+        with open(CASOS_CANONICOS, encoding='utf-8') as f:
+            casos = [l.rstrip('\n').split('\t') for l in f if l.strip() and not l.startswith('#')]
+        self.assertGreater(len(casos), 20)
+        for entrada, canonico in casos:
+            with self.subTest(entrada):
+                self.assertEqual(le.normalizar(entrada), canonico)
+                self.assertEqual(le.normalizar(canonico), canonico)
+        self.assertEqual(le.normalizar(None), '')
 
     def test_formato(self):
         for valido in ('600000565', '600000411', '700000000', '800000000'):
@@ -143,6 +153,12 @@ class Numeros(unittest.TestCase):
             f.write('# casa\n+34 600 11 22 33   # mamá\n\n')
         self.addCleanup(os.unlink, f.name)
         self.assertEqual(le.cargar_nunca([f.name, '/no/existe']), {'600112233'})
+
+    def test_nunca_bloquear_un_extranjero_no_protege_a_un_espanol(self):
+        with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False) as f:
+            f.write('+31 6 19500457   # en Holanda\n')
+        self.addCleanup(os.unlink, f.name)
+        self.assertEqual(le.cargar_nunca([f.name]), {'+31619500457'})
 
 
 # ── Parser ───────────────────────────────────────────────────────
@@ -380,6 +396,19 @@ class Propias(ConBase):
         self.assertEqual(set(le.atendidas(log, AHORA, {'919933065'})), {'612345678'})
         dias, ultima = le.atendidas(log, AHORA, set())['612345678']
         self.assertEqual((dias, ultima), (2, AHORA - timedelta(days=1)))
+
+    def test_un_extranjero_atendido_no_mete_a_un_espanol(self):
+        log = [self.llamada('+31619500457', 1), self.llamada('+31619500457', 3)]
+        self.assertEqual(le.atendidas(log, AHORA, set()), {})
+
+    def test_propio_extranjero_con_su_prefijo(self):
+        for escrito in ('+31 6 19500457', '0031619500457', '+31619500457'):
+            self.assertEqual(le.anadir_propio(self.conn, escrito, 'pasar_y_bloquear', AHORA, nunca=set()),
+                             '+31619500457')
+        self.assertEqual([n['numero'] for n in le.lista_activa(self.conn)], ['+31619500457'])
+        for malo in ('+31', '+3161', '+1234567890123456', '+34112', '346000000001'):
+            with self.subTest(malo), self.assertRaises(ValueError):
+                le.anadir_propio(self.conn, malo, 'pasar_y_bloquear', AHORA, nunca=set())
 
     def test_atendida_entra_y_caduca_desde_la_ultima_llamada(self):
         log = [self.llamada('612345678', 1), self.llamada('612345678', 3)]

@@ -167,8 +167,8 @@ def consulta(numero):
     """Lo que dicen del número las fuentes que permiten acceso automático (spec consultar).
     Cada fuente por separado: si una falla, las demás siguen."""
     normalizado = listas_externas.normalizar(numero)
-    if len(normalizado) != 9:
-        return jsonify({'status': 'error', 'message': 'el número tiene que tener 9 dígitos'}), 400
+    if len(normalizado) != 9 or normalizado.startswith('+'):
+        return jsonify({'status': 'error', 'message': 'solo números españoles de 9 dígitos'}), 400
     fuentes = []
     for consultar in (numeracion.consultar,):
         try:

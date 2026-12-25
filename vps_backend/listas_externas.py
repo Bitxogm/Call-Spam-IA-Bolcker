@@ -126,9 +126,35 @@ def _de_iso(texto):
 
 # ── Números ──────────────────────────────────────────────────────
 def normalizar(numero):
-    """Los últimos 9 dígitos, como normalizarNumero() de la app."""
-    digitos = re.sub(r'\D', '', str(numero or ''))
-    return digitos[-9:] if len(digitos) > 9 else digitos
+    """La forma canónica de un número, la única que se guarda y se compara.
+
+    Españoles, 9 cifras sin prefijo ('600000000'); extranjeros, E.164 completo
+    ('+31619500457'), que nunca se recortan. Sin cifras, ''.
+
+    Misma función que normalizarNumero() (src/utils/listaNegra.ts) y
+    NumeroTelefono.canonico() (Java). Las tres se prueban con
+    tests-compartidos/numeros_canonicos.tsv: si cambia una, cambian las tres.
+    """
+    texto = str(numero or '')
+    cifras = re.sub(r'[^0-9]', '', texto)
+    internacional = re.sub(r'[^0-9+]', '', texto).startswith('+')
+    if cifras.startswith('00'):
+        cifras, internacional = cifras[2:], True
+    if not cifras:
+        return ''
+    if cifras.startswith('34'):
+        resto = cifras[2:]
+        if len(resto) == 9 or (internacional and len(resto) < 9):
+            return resto
+    # Más cifras que un número español y sin 0 delante: lleva prefijo de país aunque falte el +
+    if internacional or (len(cifras) > 9 and not cifras.startswith('0')):
+        return '+' + cifras
+    return cifras
+
+
+def bloqueable(numero):
+    """Un número canónico completo: 9 cifras españolas o un extranjero con su prefijo."""
+    return bool(re.fullmatch(r'[0-9]{9}|\+(?!34)[0-9]{8,15}', numero or ''))
 
 
 def formato_valido(numero):
@@ -476,12 +502,13 @@ def guardar_atendidas(conn, call_log, ahora, nunca):
 
 
 def anadir_propio(conn, numero, origen, ahora=None, nunca=None):
-    """POST /blacklist/propios. Lo has decidido tú: basta con que tenga 9 dígitos."""
+    """POST /blacklist/propios. Lo has decidido tú: basta con que sea un
+    número completo, español o extranjero."""
     if origen != FUENTE_PROPIA:
         raise ValueError(f'origen no válido: {origen!r}')
     normalizado = normalizar(numero)
-    if not re.fullmatch(r'\d{9}', normalizado):
-        raise ValueError('el número tiene que tener 9 dígitos')
+    if not bloqueable(normalizado):
+        raise ValueError('el número tiene que tener 9 dígitos, o su prefijo de país si es extranjero')
     if normalizado in (nunca if nunca is not None else cargar_nunca()):
         raise EnNuncaBloquear(normalizado)
     ahora = ahora or ahora_utc()

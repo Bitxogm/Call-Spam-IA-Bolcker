@@ -349,6 +349,12 @@ class RutaConsulta(Base):
         self.assertEqual([f['fuente'] for f in r.json['fuentes']], ['cnmc_registro'])
         self.assertEqual(r.json['fuentes'][0]['datos']['tipo'], 'Móvil')
 
+    def test_un_extranjero_no_se_consulta_como_espanol(self):
+        for numero in ('%2B31619500457', '0031619500457'):
+            r = self.cliente.get(f'/consulta/{numero}', headers=self.cab)
+            self.assertEqual(r.status_code, 400, numero)
+            self.assertIn('español', r.json['message'])
+
     def test_una_fuente_que_falla_no_tumba_la_respuesta(self):
         with patch.object(nu, 'consultar', side_effect=RuntimeError('boom')):
             r = self.cliente.get('/consulta/600000565', headers=self.cab)

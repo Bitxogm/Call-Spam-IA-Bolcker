@@ -1,5 +1,5 @@
 # Números que nunca entran en la lista negra externa, vengan de donde vengan.
-# Uno por línea; lo que va tras '#' es comentario. Se comparan los últimos 9 dígitos.
+# Uno por línea; lo que va tras '#' es comentario. Los extranjeros, con su prefijo (+31…).
 # Los teléfonos personales van en /root/ai_bridge/nunca_bloquear.local.txt (sin versionar).
 
 # Emergencias
