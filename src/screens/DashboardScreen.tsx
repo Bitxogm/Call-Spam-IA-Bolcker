@@ -1,399 +1,284 @@
 // src/screens/DashboardScreen.tsx
-import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Alert, NativeModules, ScrollView } from 'react-native';
+// Inicio: si la app protege, qué hace con el spam y las últimas llamadas (docs/specs/inicio.md).
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert, AppState, Permission, PermissionsAndroid, RefreshControl, ScrollView, StyleSheet, Text,
+  TouchableOpacity, View,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import Icono, { NombreIcono } from '../components/Icono';
+import { answerHangupService } from '../services/AnswerHangupService';
+import CallHistoryService from '../services/CallHistoryService';
+import { cambiarModo, textoCambio } from '../services/CambioModo';
+import ContactsService from '../services/ContactsService';
 import { databaseService } from '../services/DataBaseService';
-import { contactsService } from '../services/ContactService';
-import nativeContactsService from '../services/ContactsService';
-import { getBuildInfo, textoSello, mostrarHerramientasDebug, BuildInfo } from '../services/BuildInfoService';
+import { adelanto, datosServidor } from '../services/DatosServidor';
+import { Paleta } from '../theme/paleta';
+import { useEstilos, useTema } from '../theme/TemaContext';
+import { EstadoServidor, Modo, NOMBRE_MODO, Situacion, estadoProteccion } from '../utils/estadoProteccion';
+import { HistoryRow, fusionarHistorial } from '../utils/historial';
+import { filaInicio, tieneConversacion } from '../utils/ultimasLlamadas';
 
-// Importar módulo nativo de Android
-const { CallInterceptorModule } = NativeModules;
+const LLAMADAS = 3;
 
-// Definir el tipo de navegación (TypeScript)
-type DashboardScreenProps = {
-  navigation: any;
+const MODOS: { modo: Modo; icono: NombreIcono; confirma: string }[] = [
+  { modo: 'HANGUP_IMMEDIATELY', icono: 'colgar', confirma: 'La app contestará el spam y colgará. Se quitará el desvío del operador.' },
+  { modo: 'BACKEND_FIXED', icono: 'mensaje', confirma: 'El spam oirá un mensaje fijo. Se activará el desvío del operador.' },
+  { modo: 'BACKEND_AI', icono: 'ia', confirma: 'Manolo, Paquita o Patxi hablarán con el spam. Se activará el desvío del operador.' },
+];
+
+const ICONO_NIVEL: Record<string, NombreIcono> = {
+  bien: 'protegido', aviso: 'aviso', mal: 'sinProteccion', comprobando: 'comprobando',
 };
 
-export default function DashboardScreen({ navigation }: DashboardScreenProps) {
-  // Estados de la app
-  const [spamNumbers, setSpamNumbers] = useState(0);
-  const [contactsCount, setContactsCount] = useState(0);
-  const [contactsPermission, setContactsPermission] = useState(false);
-  const [radicalMode, setRadicalMode] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [buildInfo, setBuildInfo] = useState<BuildInfo | null>(null);
+type Local = { situacion: Omit<Situacion, 'servidor'>; bloqueados: number; filtros: number };
 
-  useEffect(() => {
-    getBuildInfo().then(setBuildInfo);
+const P = PermissionsAndroid.PERMISSIONS;
+const tiene = (permiso: Permission) => PermissionsAndroid.check(permiso).catch(() => false);
+
+async function leerLocal(): Promise<Local> {
+  const [ajustes, telefono, accesibilidad, contactos, llamar, numeros, ...filtros] = await Promise.all([
+    answerHangupService.getConfiguration(),
+    answerHangupService.checkCallLogPermission(),
+    answerHangupService.isAccessibilityServiceEnabled(),
+    tiene(P.READ_CONTACTS),
+    tiene(P.CALL_PHONE),
+    databaseService.getSpamNumbers(),
+    ContactsService.isBloquearPrefijo400Enabled(),
+    ContactsService.isBloquearExtranjerosEnabled(),
+    ContactsService.isModoRadicalEnabled(),
+  ]);
+  return {
+    situacion: {
+      respuestaActiva: ajustes.enabled,
+      modo: ajustes.mode,
+      permisoTelefono: telefono.allGranted,
+      permisoContactos: contactos,
+      permisoLlamar: llamar,
+      accesibilidad,
+    },
+    bloqueados: numeros.length,
+    filtros: filtros.filter(Boolean).length,
+  };
+}
+
+type Props = { navigation: any };
+
+export default function DashboardScreen({ navigation }: Props) {
+  const styles = useEstilos(crearEstilos);
+  const { c } = useTema();
+  const [local, setLocal] = useState<Local | null>(null);
+  const [servidor, setServidor] = useState<EstadoServidor>({ tipo: 'comprobando' });
+  const [llamadas, setLlamadas] = useState<HistoryRow[] | null>(null);
+  const [adelantos, setAdelantos] = useState<Record<string, string | null>>({});
+  const [refrescando, setRefrescando] = useState(false);
+  const [cambiando, setCambiando] = useState<Modo | null>(null);
+  // Si se solapan dos cargas, solo pinta la última
+  const carga = useRef(0);
+
+  const cargar = useCallback(async (forzar = false) => {
+    const esta = ++carga.current;
+    const vigente = () => esta === carga.current;
+    try {
+      const [datosLocales, historial] = await Promise.all([leerLocal(), CallHistoryService.getHistory()]);
+      if (!vigente()) return;
+      setLocal(datosLocales);
+      // Lo del teléfono se pinta ya: el servidor puede tardar 5 s en no contestar
+      setLlamadas(previas => previas ?? fusionarHistorial(historial, []).slice(0, LLAMADAS));
+
+      const remoto = await datosServidor(forzar);
+      if (!vigente()) return;
+      setServidor(remoto.estado);
+      const ultimas = fusionarHistorial(historial, remoto.llamadas).slice(0, LLAMADAS);
+      setLlamadas(ultimas);
+
+      const pares = await Promise.all(ultimas.filter(tieneConversacion).map(
+        async r => [r.servidor!.id, await adelanto(r.servidor!.id)] as const));
+      if (vigente()) setAdelantos(Object.fromEntries(pares));
+    } catch (error) {
+      console.error('❌ Error cargando Inicio:', error);
+      if (vigente()) Alert.alert('Error', 'No se pudo cargar el estado de la app');
+    }
   }, []);
 
-  // Cargar datos desde la base de datos al iniciar
-  useEffect(() => {
-    loadDashboardData();
-  }, []);
+  useFocusEffect(useCallback(() => { cargar(); }, [cargar]));
 
-  // Recargar datos cuando volvemos a esta pantalla
+  // Al volver a la app puede haber llamadas o permisos nuevos
   useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      console.log('🏠 Dashboard enfocado - recargando datos...');
-      loadDashboardData();
+    const suscripcion = AppState.addEventListener('change', estado => {
+      if (estado === 'active' && navigation.isFocused()) cargar();
     });
+    return () => suscripcion.remove();
+  }, [cargar, navigation]);
 
-    return unsubscribe;
-  }, [navigation]);
+  const refrescar = async () => {
+    setRefrescando(true);
+    await cargar(true);
+    setRefrescando(false);
+  };
 
-  // Función para cargar todos los datos del dashboard
-  const loadDashboardData = async () => {
+  const aplicarModo = async (modo: Modo) => {
+    setCambiando(modo);
     try {
-      console.log('📊 Cargando datos del dashboard...');
-
-      const [
-        spamNumbersList,
-        radicalModeEnabled
-      ] = await Promise.all([
-        databaseService.getSpamNumbers(),
-        // Misma fuente que usa la capa nativa (SharedPreferences), no SQLite
-        nativeContactsService.isModoRadicalEnabled()
-      ]);
-
-      // Verificar permisos de contactos
-      const hasContactsPermission = await contactsService.checkPermissions();
-
-      // Si tenemos permisos, cargar contactos
-      let contactsStats = { totalContacts: 0 };
-      if (hasContactsPermission) {
-        await contactsService.loadContacts();
-        contactsStats = contactsService.getContactsStats();
-      }
-
-      // Actualizar estados
-      setSpamNumbers(spamNumbersList.length);
-      setContactsCount(contactsStats.totalContacts);
-      setContactsPermission(hasContactsPermission);
-      setRadicalMode(radicalModeEnabled);
-
-      console.log(`✅ Dashboard cargado:`, {
-        spam: spamNumbersList.length,
-        contactos: contactsStats.totalContacts,
-        permisos: hasContactsPermission,
-        radical: radicalModeEnabled
-      });
+      const { titulo, texto } = textoCambio(modo, await cambiarModo(modo));
+      Alert.alert(titulo, texto);
     } catch (error) {
-      console.log('❌ Error cargando dashboard:', error);
-      Alert.alert('Error', 'No se pudieron cargar las estadísticas');
-    } finally {
-      setLoading(false);
+      console.error('❌ Error cambiando de modo:', error);
+      Alert.alert('Error', 'No se pudo cambiar el modo');
     }
+    setCambiando(null);
+    cargar(true);
   };
 
-  // Función para solicitar permisos de contactos
-  const requestContactsPermission = async () => {
-    try {
-      const permission = await contactsService.requestPermissions();
-
-      if (permission.granted) {
-        Alert.alert(
-          "✅ Permisos Concedidos",
-          "¡Ahora el modo radical puede acceder a tus contactos!",
-          [{ text: "OK", onPress: () => loadDashboardData() }]
-        );
-      } else {
-        Alert.alert(
-          "❌ Permisos Denegados",
-          permission.canAskAgain
-            ? "Puedes intentarlo de nuevo más tarde"
-            : "Ve a Configuración > Apps > SpamBlocker > Permisos para habilitarlos"
-        );
-      }
-    } catch (error) {
-      console.log('❌ Error solicitando permisos:', error);
-      Alert.alert('Error', 'No se pudieron solicitar los permisos');
-    }
-  };
-
-  // Función para ir a la pantalla de gestión de números
-  const navigateToSpamNumbers = () => {
-    navigation.navigate('SpamNumbers');
-  };
-
-  // Función para simular bloquear llamada
-  const simulateBlockCall = async () => {
-    try {
-      // Generar número fake para simular
-      const fakeSpamNumber = `900${Math.floor(Math.random() * 1000000).toString().padStart(6, '0')}`;
-
-      // Si modo radical está activo, verificar si está en contactos
-      let blockReason = 'Simulación de bloqueo';
-      if (radicalMode && contactsPermission) {
-        const { shouldBlock, reason } = await contactsService.shouldBlockInRadicalMode(fakeSpamNumber);
-        blockReason = `Modo radical: ${reason}`;
-
-        if (!shouldBlock) {
-          Alert.alert(
-            "ℹ️ Llamada Permitida",
-            `📞 ${fakeSpamNumber}\\n🟢 ${reason}\\n\\n¡El modo radical habría permitido esta llamada!`
-          );
-          return;
-        }
-      }
-
-      // Solo registra en la tabla de simulaciones de SQLite. El contador de la
-      // tarjeta ya no sale de aquí, así que no lo toca: recarga la cifra real.
-      await databaseService.logBlockedCall(fakeSpamNumber, blockReason);
-
-      Alert.alert(
-        "📱 Llamada Bloqueada (simulada)",
-        `📞 ${fakeSpamNumber}\n🛡️ ${blockReason}\n\nSolo queda en la tabla de simulaciones: no aparece en el Historial.`
-      );
-
-      console.log(`📱 Llamada simulada bloqueada: ${fakeSpamNumber}`);
-    } catch (error) {
-      console.log('❌ Error simulando bloqueo:', error);
-      Alert.alert('Error', 'No se pudo simular el bloqueo');
-    }
-  };
-
-  // Función para probar notificación de spam
-  const testSpamNotification = async () => {
-    if (!CallInterceptorModule) {
-      Alert.alert('Error', 'CallInterceptorModule no disponible');
+  // Pregunta antes: cambiar de modo hace una llamada al operador para tocar el desvío
+  const pulsarModo = (modo: Modo, confirma: string) => {
+    if (cambiando || !local) return;
+    if (!local.situacion.respuestaActiva) {
+      navigation.navigate('AnswerHangupSettings');
       return;
     }
-
-    try {
-      const result = await CallInterceptorModule.testSpamNotification();
-      Alert.alert('✅ Éxito', result + '\n\n¿Apareció la notificación con botones?');
-    } catch (error: any) {
-      Alert.alert('❌ Error', error.message || 'No se pudo enviar notificación de prueba');
-    }
+    Alert.alert(`¿Poner ${NOMBRE_MODO[modo]}?`, confirma, [
+      { text: 'Cancelar', style: 'cancel' },
+      { text: 'Poner', onPress: () => aplicarModo(modo) },
+    ]);
   };
 
-
-
-
-  // Mostrar loading
-  if (loading) {
+  if (!local) {
     return (
-      <View style={[styles.container, styles.loadingContainer]}>
-        <Text style={styles.loadingText}>📊 Cargando estadísticas...</Text>
+      <View style={[styles.container, styles.centrado]}>
+        <Text style={styles.suave}>Cargando…</Text>
       </View>
     );
   }
 
+  const estado = estadoProteccion({ ...local.situacion, servidor });
+  const colorEstado = estado.nivel === 'bien' ? c.exitoTexto
+    : estado.nivel === 'aviso' ? c.avisoTexto
+      : estado.nivel === 'mal' ? c.peligroTexto : c.textoSuave;
+  const fondoEstado = estado.nivel === 'bien' ? c.exitoFondo
+    : estado.nivel === 'aviso' ? c.avisoFondo
+      : estado.nivel === 'mal' ? c.peligroFondo : c.tarjeta;
+  const ahora = new Date();
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
-
-      {/* HEADER CON MODO ACTUAL */}
-      <View style={styles.header}>
-        <Text style={styles.title}>🚫 SPAM BLOCKER</Text>
-        <Text style={styles.subtitle}>Tu Contestador Anti-Spam</Text>
-
-        <View style={[styles.modeIndicator, radicalMode ? styles.radicalMode : styles.normalMode]}>
-          <Text style={styles.modeText}>
-            {radicalMode ? "🔴 MODO RADICAL" : "🟢 MODO NORMAL"}
-          </Text>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.contenido}
+      refreshControl={<RefreshControl refreshing={refrescando} onRefresh={refrescar} />}
+    >
+      <TouchableOpacity
+        style={[styles.estado, { backgroundColor: fondoEstado, borderColor: colorEstado }]}
+        disabled={!estado.destino}
+        onPress={() => navigation.navigate(estado.destino)}
+      >
+        <Icono nombre={ICONO_NIVEL[estado.nivel]} color={colorEstado} tamano={32} />
+        <View style={styles.crece}>
+          <Text style={[styles.tituloEstado, { color: colorEstado }]}>{estado.titulo}</Text>
+          <Text style={[styles.detalleEstado, { color: colorEstado }]}>{estado.detalle}</Text>
         </View>
-      </View>
+        {estado.destino && <Icono nombre="abrir" color={colorEstado} />}
+      </TouchableOpacity>
 
-      {/* ESTADÍSTICAS REALES */}
-      <View style={styles.statsContainer}>
-
-        {/* Números en lista negra */}
-        <TouchableOpacity style={styles.statCard} onPress={navigateToSpamNumbers}>
-          <Text style={styles.statNumber}>{spamNumbers}</Text>
-          <Text style={styles.statLabel}>🚫 Números Bloqueados</Text>
-          <Text style={styles.statHint}>👆 Toca para gestionar</Text>
-        </TouchableOpacity>
-
-        {/* Contactos cargados */}
-        <TouchableOpacity style={styles.statCard} onPress={contactsPermission ? undefined : requestContactsPermission}>
-          <Text style={styles.statNumber}>
-            {contactsPermission ? contactsCount : "❌"}
-          </Text>
-          <Text style={styles.statLabel}>📞 Contactos Permitidos</Text>
-          <Text style={styles.statHint}>
-            {contactsPermission ? "👆 Modo radical activo" : "👆 Toca para dar permisos"}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* BOTONES DE ACCIÓN */}
-      <View style={styles.buttonsContainer}>
-
-        <TouchableOpacity
-          style={styles.button}
-          onPress={() => navigation.navigate('Whitelist')}
-        >
-          <Text style={styles.buttonText}>👥 Contactos Permitidos</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.button, { backgroundColor: '#ff9900' }]}
-          onPress={() => navigation.navigate('AnswerHangupSettings')}
-        >
-          <Text style={styles.buttonText}>⚙️ Answer+Hangup</Text>
-          <Text style={styles.buttonSubtext}>Configurar auto-respuesta y modos</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.button, { backgroundColor: '#dc3545' }]}
-          onPress={() => navigation.navigate('CallHistory')}
-        >
-          <Text style={styles.buttonText}>📞 Historial de Spam</Text>
-        </TouchableOpacity>
-
-        {/* Herramientas de desarrollo: fuera de builds de release */}
-        {mostrarHerramientasDebug(buildInfo, __DEV__) && (
-          <TouchableOpacity
-            style={[styles.button, { backgroundColor: '#007bff' }]}
-            onPress={() => navigation.navigate('Logs')}
-          >
-            <Text style={styles.buttonText}>📋 Logs de Debug</Text>
-          </TouchableOpacity>
-        )}
-
-        {__DEV__ && (
-          <>
-            <TouchableOpacity style={styles.buttonTest} onPress={simulateBlockCall}>
-              <Text style={styles.buttonText}>🧪 SIMULAR BLOQUEO</Text>
+      <View style={styles.modos}>
+        {MODOS.map(({ modo, icono, confirma }) => {
+          const elegido = local.situacion.respuestaActiva && local.situacion.modo === modo;
+          return (
+            <TouchableOpacity
+              key={modo}
+              style={[styles.modo, elegido && styles.modoElegido]}
+              onPress={() => pulsarModo(modo, confirma)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: elegido, busy: cambiando === modo }}
+            >
+              <Icono nombre={icono} color={elegido ? c.acento : c.textoTenue} />
+              <Text style={[styles.textoModo, elegido && styles.textoElegido]}>
+                {cambiando === modo ? 'Cambiando…' : NOMBRE_MODO[modo]}
+              </Text>
             </TouchableOpacity>
-
-            {CallInterceptorModule && (
-              <TouchableOpacity
-                style={[styles.button, { backgroundColor: '#ff9900' }]}
-                onPress={testSpamNotification}
-              >
-                <Text style={styles.buttonText}>🔔 TEST NOTIFICACIÓN</Text>
-              </TouchableOpacity>
-            )}
-          </>
-        )}
-
+          );
+        })}
       </View>
 
-      <Text style={styles.buildStamp}>{textoSello(buildInfo, __DEV__)}</Text>
+      <View style={styles.tarjeta}>
+        <Text style={styles.cabecera}>Últimas llamadas</Text>
+        {llamadas?.length === 0 && <Text style={styles.vacio}>Todavía no hay llamadas spam.</Text>}
+        {llamadas?.map(r => {
+          const fila = filaInicio(r, r.servidor && adelantos[r.servidor.id], ahora);
+          return (
+            <TouchableOpacity
+              key={fila.clave}
+              style={styles.fila}
+              onPress={() => fila.conversacion
+                ? navigation.navigate('Conversacion', fila.conversacion)
+                : navigation.navigate('CallHistory')}
+            >
+              <Icono nombre={fila.icono} color={c.textoTenue} />
+              <View style={styles.crece}>
+                <Text style={styles.texto}>{fila.titulo}</Text>
+                <Text style={styles.suave} numberOfLines={2}>{fila.texto}</Text>
+              </View>
+              <Text style={styles.suave}>{fila.cuando}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <View style={styles.tarjeta}>
+        <Acceso icono="historial" titulo="Historial y conversaciones" onPress={() => navigation.navigate('CallHistory')} />
+        <Acceso
+          icono="bloqueados" titulo="Números bloqueados" dato={`${local.bloqueados}`}
+          onPress={() => navigation.navigate('SpamNumbers')}
+        />
+        <Acceso
+          icono="filtros" titulo="Filtros"
+          dato={local.filtros === 1 ? '1 activo' : `${local.filtros} activos`}
+          onPress={() => navigation.navigate('Filtros')}
+        />
+        <Acceso
+          icono="colgar" titulo="Respuesta al spam" dato={local.situacion.respuestaActiva ? 'Activa' : 'Apagada'}
+          onPress={() => navigation.navigate('AnswerHangupSettings')}
+        />
+      </View>
     </ScrollView>
   );
 }
 
-// Estilos (mismos de antes)
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#1a1a1a',
+const Acceso: React.FC<{ icono: NombreIcono; titulo: string; dato?: string; onPress: () => void }> =
+  ({ icono, titulo, dato, onPress }) => {
+    const styles = useEstilos(crearEstilos);
+    const { c } = useTema();
+    return (
+      <TouchableOpacity style={styles.fila} onPress={onPress} accessibilityRole="button">
+        <Icono nombre={icono} color={c.textoTenue} />
+        <Text style={[styles.texto, styles.crece]}>{titulo}</Text>
+        {dato !== undefined && <Text style={styles.suave}>{dato}</Text>}
+        <Icono nombre="abrir" color={c.textoTenue} />
+      </TouchableOpacity>
+    );
+  };
+
+const crearEstilos = (c: Paleta) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.fondo },
+  centrado: { justifyContent: 'center', alignItems: 'center' },
+  contenido: { padding: 16, paddingBottom: 48, gap: 12 },
+  crece: { flex: 1 },
+  estado: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 12, borderWidth: 1,
   },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 40,
+  tituloEstado: { fontSize: 18, fontWeight: 'bold' },
+  detalleEstado: { fontSize: 14, marginTop: 2 },
+  modos: { flexDirection: 'row', gap: 8 },
+  modo: {
+    flex: 1, alignItems: 'center', gap: 4, paddingVertical: 12, borderRadius: 12,
+    backgroundColor: c.tarjeta, borderWidth: 2, borderColor: c.tarjeta,
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#1a1a1a',
-  },
-  loadingText: {
-    color: '#cccccc',
-    fontSize: 18,
-    fontWeight: 'bold',
-  },
-  header: {
-    alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 15,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: 'bold',
-    color: '#ff4444',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: '#cccccc',
-    marginBottom: 8,
-  },
-  modeIndicator: {
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 16,
-    marginTop: 6,
-  },
-  normalMode: {
-    backgroundColor: '#00aa44',
-  },
-  radicalMode: {
-    backgroundColor: '#ff4444',
-  },
-  modeText: {
-    color: 'white',
-    fontWeight: 'bold',
-    fontSize: 13,
-  },
-  statsContainer: {
-    justifyContent: 'flex-start',
-    marginBottom: 15,
-  },
-  statCard: {
-    backgroundColor: '#2a2a2a',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    marginBottom: 8,
-    alignItems: 'center',
-    minHeight: 70,
-  },
-  statNumber: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#00ff88',
-    marginBottom: 3,
-  },
-  statLabel: {
-    fontSize: 14,
-    color: '#cccccc',
-    marginBottom: 2,
-    textAlign: 'center',
-  },
-  statHint: {
-    fontSize: 11,
-    color: '#888888',
-    fontStyle: 'italic',
-    textAlign: 'center',
-  },
-  buttonsContainer: {
-    gap: 10,
-    paddingBottom: 10,
-  },
-  button: {
-    backgroundColor: '#ff4444',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  buttonTest: {
-    backgroundColor: '#00aa44',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  buttonText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: 'white',
-  },
-  buttonSubtext: {
-    fontSize: 12,
-    color: '#ffff99',
-    marginTop: 4,
-    fontWeight: '600',
-  },
-  buildStamp: {
-    marginTop: 24,
-    fontSize: 11,
-    color: '#888888',
-    textAlign: 'center',
-  },
+  modoElegido: { backgroundColor: c.infoFondo, borderColor: c.acento },
+  textoModo: { fontSize: 14, color: c.textoSuave },
+  textoElegido: { color: c.texto, fontWeight: 'bold' },
+  tarjeta: { backgroundColor: c.tarjeta, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 4 },
+  cabecera: { fontSize: 15, fontWeight: 'bold', color: c.texto, paddingTop: 10, paddingBottom: 4 },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  texto: { fontSize: 15, color: c.texto },
+  suave: { fontSize: 13, color: c.textoTenue },
+  vacio: { fontSize: 14, color: c.textoTenue, paddingBottom: 12 },
 });

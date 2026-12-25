@@ -1,16 +1,20 @@
 // Importaciones de React Native y navegación
 import React from 'react';
-import { NavigationContainer, LinkingOptions } from '@react-navigation/native';
+import { StatusBar, TouchableOpacity } from 'react-native';
+import { NavigationContainer, LinkingOptions, DarkTheme, DefaultTheme } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 
 // Importar nuestras pantallas (las vamos a crear)
 import DashboardScreen from './src/screens/DashboardScreen';
 import SpamNumbersScreen from './src/screens/SpamNumbersScreen';
-import WhitelistScreen from './src/screens/WhitelistScreen';
+import FiltrosScreen from './src/screens/FiltrosScreen';
+import AjustesScreen from './src/screens/AjustesScreen';
 import LogsScreen from './src/screens/LogsScreen';
 import CallHistoryScreen from './src/screens/CallHistoryScreen';
 import AnswerHangupSettingsScreen from './src/screens/AnswerHangupSettingsScreen'; 
 import ConversacionScreen from './src/screens/ConversacionScreen';
+import Icono from './src/components/Icono';
+import { ProveedorTema, useTema } from './src/theme/TemaContext';
 // Crear el navegador tipo Stack (pantallas apiladas)
 const Stack = createStackNavigator();
 
@@ -19,7 +23,8 @@ const Stack = createStackNavigator();
 type Rutas = {
   Dashboard: undefined;
   SpamNumbers: undefined;
-  Whitelist: undefined;
+  Filtros: undefined;
+  Ajustes: undefined;
   Logs: undefined;
   CallHistory: undefined;
   AnswerHangupSettings: undefined;
@@ -39,16 +44,26 @@ const linking: LinkingOptions<Rutas> = {
 // Componente principal de la app
 export default function App() {
   return (
+    <ProveedorTema>
+      <Navegacion />
+    </ProveedorTema>
+  );
+}
+
+function Navegacion() {
+  const { tema, c } = useTema();
+  const base = tema === 'dia' ? DefaultTheme : DarkTheme;
+  const colores = { ...base.colors, background: c.fondo, card: c.tarjeta, text: c.texto, border: c.borde, primary: c.marca };
+
+  return (
     // NavigationContainer = contenedor de todas las pantallas
-    <NavigationContainer linking={linking}>
+    <NavigationContainer linking={linking} theme={{ ...base, colors: colores }}>
+      <StatusBar barStyle={tema === 'dia' ? 'dark-content' : 'light-content'} />
       {/* Stack.Navigator = navegador de pantallas apiladas */}
       <Stack.Navigator 
         initialRouteName="Dashboard" // Pantalla inicial
         screenOptions={{
-          headerStyle: {
-            backgroundColor: '#1a1a1a', // Header oscuro
-          },
-          headerTintColor: '#ff4444', // Texto rojo
+          headerTintColor: c.marca,
           headerTitleStyle: {
             fontWeight: 'bold',
           },
@@ -58,7 +73,19 @@ export default function App() {
         <Stack.Screen 
           name="Dashboard" 
           component={DashboardScreen}
-          options={{ title: '🚫 Spam Blocker' }}
+          options={({ navigation }) => ({
+            title: 'Spam Blocker',
+            headerRight: () => (
+              <TouchableOpacity
+                onPress={() => navigation.navigate('Ajustes')}
+                style={{ padding: 12, marginRight: 4 }}
+                accessibilityRole="button"
+                accessibilityLabel="Ajustes"
+              >
+                <Icono nombre="ajustes" color={c.textoSuave} />
+              </TouchableOpacity>
+            ),
+          })}
         />
         
         {/* Pantalla 2: Gestión de números */}
@@ -68,11 +95,17 @@ export default function App() {
           options={{ title: '📋 Gestionar Números' }}
         />
 
-        {/* Pantalla 4: Whitelist de Contactos */}
+        {/* Pantalla 4: Filtros */}
         <Stack.Screen
-          name="Whitelist"
-          component={WhitelistScreen}
-          options={{ title: '👥 Whitelist' }}
+          name="Filtros"
+          component={FiltrosScreen}
+          options={{ title: '🛡️ Filtros' }}
+        />
+
+        <Stack.Screen
+          name="Ajustes"
+          component={AjustesScreen}
+          options={{ title: '⚙️ Ajustes' }}
         />
 
         {/* Pantalla 5: Logs de Debug */}
@@ -89,11 +122,11 @@ export default function App() {
           options={{ title: '📞 Historial de Spam' }}
         />
 
-        {/* Pantalla 7: Configuración Answer+Hangup */}
+        {/* Pantalla 7: Respuesta al spam (modos 1, 2 y 3) */}
         <Stack.Screen
           name="AnswerHangupSettings"
           component={AnswerHangupSettingsScreen}
-          options={{ title: '⚙️ Answer+Hangup' }}
+          options={{ title: '📵 Respuesta al spam' }}
         />
 
         {/* Pantalla 8: Conversación de una llamada del servidor */}

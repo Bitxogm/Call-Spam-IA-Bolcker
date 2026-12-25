@@ -16,6 +16,8 @@ import { sincronizarListaNegra, desbloquearNumero } from '../services/ListaNegra
 import { databaseService, SpamNumber } from '../services/DataBaseService';
 import { blacklistService } from '../services/BlacklistService';
 import answerHangupService from '../services/AnswerHangupService';
+import { Paleta } from '../theme/paleta';
+import { useEstilos, useTema } from '../theme/TemaContext';
 
 // Props de la pantalla
 type SpamNumbersScreenProps = {
@@ -23,6 +25,8 @@ type SpamNumbersScreenProps = {
 };
 
 export default function SpamNumbersScreen({ navigation }: SpamNumbersScreenProps) {
+  const styles = useEstilos(crearEstilos);
+  const { c } = useTema();
   // Estados
   const [spamNumbers, setSpamNumbers] = useState<SpamNumber[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
@@ -340,7 +344,7 @@ export default function SpamNumbersScreen({ navigation }: SpamNumbersScreenProps
             <TextInput
               style={styles.input}
               placeholder="Número de teléfono"
-              placeholderTextColor="#666"
+              placeholderTextColor={c.textoTenue}
               value={newNumber}
               onChangeText={setNewNumber}
               keyboardType="phone-pad"
@@ -350,7 +354,7 @@ export default function SpamNumbersScreen({ navigation }: SpamNumbersScreenProps
             <TextInput
               style={styles.input}
               placeholder="Motivo (opcional)"
-              placeholderTextColor="#666"
+              placeholderTextColor={c.textoTenue}
               value={newReason}
               onChangeText={setNewReason}
             />
@@ -376,10 +380,10 @@ export default function SpamNumbersScreen({ navigation }: SpamNumbersScreenProps
 }
 
 // Estilos (los mismos de antes + nuevos para loading)
-const styles = StyleSheet.create({
+const crearEstilos = (c: Paleta) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: c.fondo,
     padding: 20,
   },
   loadingContainer: {
@@ -387,7 +391,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#cccccc',
+    color: c.textoSuave,
     fontSize: 18,
     fontWeight: 'bold',
   },
@@ -397,7 +401,7 @@ const styles = StyleSheet.create({
   },
   totalCount: {
     fontSize: 18,
-    color: '#cccccc',
+    color: c.textoSuave,
     fontWeight: 'bold',
   },
   actionsContainer: {
@@ -407,13 +411,13 @@ const styles = StyleSheet.create({
   },
   addButton: {
     flex: 1,
-    backgroundColor: '#00aa44',
+    backgroundColor: c.exito,
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',
   },
   buttonText: {
-    color: 'white',
+    color: c.sobreColor,
     fontWeight: 'bold',
     fontSize: 16,
   },
@@ -421,7 +425,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   spamCard: {
-    backgroundColor: '#2a2a2a',
+    backgroundColor: c.tarjeta,
     padding: 15,
     borderRadius: 10,
     marginBottom: 10,
@@ -435,17 +439,17 @@ const styles = StyleSheet.create({
   spamNumber: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#ff4444',
+    color: c.marca,
     marginBottom: 5,
   },
   spamReason: {
     fontSize: 14,
-    color: '#cccccc',
+    color: c.textoSuave,
     marginBottom: 5,
   },
   spamSource: {
     fontSize: 12,
-    color: '#888888',
+    color: c.textoTenue,
   },
   deleteButton: {
     padding: 10,
@@ -459,12 +463,12 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 18,
-    color: '#666666',
+    color: c.textoTenue,
     marginBottom: 10,
   },
   emptySubText: {
     fontSize: 14,
-    color: '#666666',
+    color: c.textoTenue,
     textAlign: 'center',
   },
   // Estilos del modal (iguales que antes)
@@ -472,10 +476,10 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: c.velo,
   },
   modalContent: {
-    backgroundColor: '#2a2a2a',
+    backgroundColor: c.tarjeta,
     padding: 20,
     borderRadius: 15,
     width: '90%',
@@ -483,13 +487,13 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#ff4444',
+    color: c.marca,
     textAlign: 'center',
     marginBottom: 20,
   },
   input: {
-    backgroundColor: '#1a1a1a',
-    color: 'white',
+    backgroundColor: c.fondo,
+    color: c.texto,
     padding: 15,
     borderRadius: 10,
     marginBottom: 15,
@@ -501,43 +505,43 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     flex: 1,
-    backgroundColor: '#666666',
+    backgroundColor: c.neutro,
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',
   },
   saveButton: {
     flex: 1,
-    backgroundColor: '#00aa44',
+    backgroundColor: c.exito,
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',
   },
   // Estilos DEBUG
   debugToggle: {
-    backgroundColor: '#ffaa00',
+    backgroundColor: c.naranja,
     padding: 12,
     borderRadius: 8,
     marginBottom: 10,
     alignItems: 'center',
   },
   debugToggleText: {
-    color: '#000',
+    color: c.sobreColor,
     fontWeight: 'bold',
     fontSize: 14,
   },
   debugContainer: {
-    backgroundColor: '#2a2a2a',
+    backgroundColor: c.tarjeta,
     padding: 15,
     borderRadius: 10,
     marginBottom: 15,
     borderWidth: 2,
-    borderColor: '#ffaa00',
+    borderColor: c.aviso,
   },
   debugTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#ffaa00',
+    color: c.avisoTexto,
     marginBottom: 15,
     textAlign: 'center',
   },
@@ -547,29 +551,29 @@ const styles = StyleSheet.create({
   debugLabel: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#ffaa00',
+    color: c.avisoTexto,
     marginBottom: 5,
   },
   debugValue: {
     fontSize: 12,
-    color: '#cccccc',
+    color: c.textoSuave,
     fontFamily: 'monospace',
   },
   debugSubtitle: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#ffaa00',
+    color: c.avisoTexto,
     marginTop: 15,
     marginBottom: 10,
   },
   debugNumber: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: c.fondo,
     padding: 8,
     borderRadius: 5,
     marginBottom: 5,
   },
   debugRefreshButton: {
-    backgroundColor: '#ffaa00',
+    backgroundColor: c.naranja,
     padding: 12,
     borderRadius: 8,
     alignItems: 'center',
@@ -580,19 +584,19 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   verifyButton: {
-    backgroundColor: '#9944ff',
+    backgroundColor: c.neutro,
     padding: 15,
     borderRadius: 10,
     alignItems: 'center',
     marginBottom: 8,
   },
   verifyButtonDisabled: {
-    backgroundColor: '#666666',
+    backgroundColor: c.neutro,
     opacity: 0.6,
   },
   verifyHint: {
     fontSize: 12,
-    color: '#888888',
+    color: c.textoTenue,
     textAlign: 'center',
     fontStyle: 'italic',
   },
@@ -610,13 +614,13 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   badgeBlocked: {
-    backgroundColor: '#00aa44',
+    backgroundColor: c.exito,
   },
   badgeDb: {
-    backgroundColor: '#4444ff',
+    backgroundColor: c.primario,
   },
   badgeText: {
-    color: 'white',
+    color: c.sobreColor,
     fontSize: 10,
     fontWeight: 'bold',
   },

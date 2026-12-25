@@ -11,8 +11,12 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import LogsService, { LogEntry } from '../services/LogsService';
+import { Paleta } from '../theme/paleta';
+import { useEstilos, useTema } from '../theme/TemaContext';
 
 const LogsScreen: React.FC = () => {
+  const styles = useEstilos(crearEstilos);
+  const { c } = useTema();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [errorLectura, setErrorLectura] = useState<string | null>(null);
@@ -70,15 +74,15 @@ const LogsScreen: React.FC = () => {
   const getLevelColor = (level: string) => {
     switch (level) {
       case 'ERROR':
-        return '#dc3545';
+        return c.peligro;
       case 'WARNING':
-        return '#ffc107';
+        return c.naranja;
       case 'INFO':
-        return '#17a2b8';
+        return c.primario;
       case 'DEBUG':
-        return '#6c757d';
+        return c.neutro;
       default:
-        return '#000';
+        return c.neutro;
     }
   };
 
@@ -166,52 +170,51 @@ const LogsScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const crearEstilos = (c: Paleta) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: c.fondo,
   },
   header: {
-    backgroundColor: '#007bff',
-    padding: 20,
-    paddingTop: 40,
+    backgroundColor: c.tarjeta,
+    padding: 16,
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#fff',
+    color: c.texto,
     marginBottom: 5,
   },
   subtitle: {
     fontSize: 14,
-    color: '#e0e0e0',
+    color: c.textoTenue,
   },
   actions: {
     flexDirection: 'row',
     padding: 10,
     gap: 10,
-    backgroundColor: '#fff',
+    backgroundColor: c.tarjeta,
     borderBottomWidth: 1,
-    borderBottomColor: '#ddd',
+    borderBottomColor: c.borde,
   },
   refreshButton: {
     flex: 1,
-    backgroundColor: '#28a745',
+    backgroundColor: c.exito,
     padding: 12,
     borderRadius: 8,
     alignItems: 'center',
   },
   testButton: {
     flex: 1,
-    backgroundColor: '#6f42c1',
+    backgroundColor: c.neutro,
     padding: 12,
     borderRadius: 8,
     alignItems: 'center',
   },
   errorBox: {
-    backgroundColor: '#fff3cd',
+    backgroundColor: c.avisoFondo,
     borderLeftWidth: 4,
-    borderLeftColor: '#ff9800',
+    borderLeftColor: c.aviso,
     padding: 10,
     margin: 10,
     marginBottom: 0,
@@ -219,18 +222,18 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 12,
-    color: '#856404',
+    color: c.avisoTexto,
     fontFamily: 'monospace',
   },
   clearButton: {
     flex: 1,
-    backgroundColor: '#dc3545',
+    backgroundColor: c.peligro,
     padding: 12,
     borderRadius: 8,
     alignItems: 'center',
   },
   buttonText: {
-    color: '#fff',
+    color: c.sobreColor,
     fontWeight: 'bold',
     fontSize: 14,
   },
@@ -245,21 +248,21 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 18,
-    color: '#666',
+    color: c.textoTenue,
     marginBottom: 10,
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#999',
+    color: c.textoTenue,
   },
   logEntry: {
-    backgroundColor: '#fff',
+    backgroundColor: c.tarjeta,
     padding: 12,
     marginBottom: 8,
     borderRadius: 8,
     borderLeftWidth: 4,
-    borderLeftColor: '#007bff',
-    shadowColor: '#000',
+    borderLeftColor: c.acento,
+    shadowColor: c.sombra,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
@@ -273,7 +276,7 @@ const styles = StyleSheet.create({
   },
   logTimestamp: {
     fontSize: 12,
-    color: '#666',
+    color: c.textoTenue,
     fontFamily: 'monospace',
   },
   logLevelBadge: {
@@ -282,13 +285,13 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   logLevelText: {
-    color: '#fff',
+    color: c.sobreColor,
     fontSize: 11,
     fontWeight: 'bold',
   },
   logMessage: {
     fontSize: 14,
-    color: '#333',
+    color: c.texto,
     fontFamily: 'monospace',
   },
 });

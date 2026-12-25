@@ -3,6 +3,8 @@
 import React, { useState } from 'react';
 import { FlatList, Modal, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Pais, buscarPaises, etiquetaPais } from '../utils/paises';
+import { Paleta } from '../theme/paleta';
+import { useEstilos, useTema } from '../theme/TemaContext';
 
 type Props = {
   permitidos: Pais[];
@@ -10,6 +12,8 @@ type Props = {
 };
 
 const PaisesPermitidos: React.FC<Props> = ({ permitidos, onCambio }) => {
+  const styles = useEstilos(crearEstilos);
+  const { c } = useTema();
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState('');
 
@@ -49,7 +53,7 @@ const PaisesPermitidos: React.FC<Props> = ({ permitidos, onCambio }) => {
           <TextInput
             style={styles.buscador}
             placeholder="Nombre o prefijo (+31)"
-            placeholderTextColor="#666"
+            placeholderTextColor={c.textoTenue}
             value={busqueda}
             onChangeText={setBusqueda}
             autoCorrect={false}
@@ -80,24 +84,24 @@ const PaisesPermitidos: React.FC<Props> = ({ permitidos, onCambio }) => {
   );
 };
 
-const styles = StyleSheet.create({
-  caja: { marginTop: 12, borderTopWidth: 1, borderTopColor: '#eee', paddingTop: 10 },
-  titulo: { fontSize: 15, fontWeight: '600', color: '#333', marginBottom: 6 },
-  vacio: { fontSize: 13, color: '#666', marginBottom: 6 },
+const crearEstilos = (c: Paleta) => StyleSheet.create({
+  caja: { marginTop: 12, borderTopWidth: 1, borderTopColor: c.borde, paddingTop: 10 },
+  titulo: { fontSize: 15, fontWeight: '600', color: c.texto, marginBottom: 6 },
+  vacio: { fontSize: 13, color: c.textoTenue, marginBottom: 6 },
   fila: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6 },
-  pais: { fontSize: 15, color: '#222', flex: 1 },
-  quitar: { fontSize: 18, color: '#c62828', paddingHorizontal: 8 },
-  boton: { backgroundColor: '#007AFF', borderRadius: 8, padding: 10, marginTop: 8, alignItems: 'center' },
-  textoBoton: { color: 'white', fontSize: 15, fontWeight: '600' },
-  modal: { flex: 1, backgroundColor: '#f5f5f5', padding: 16, paddingTop: 48, paddingBottom: 32 },
-  tituloModal: { fontSize: 22, fontWeight: 'bold', color: '#333', marginBottom: 12 },
+  pais: { fontSize: 15, color: c.texto, flex: 1 },
+  quitar: { fontSize: 18, color: c.peligroTexto, paddingHorizontal: 8 },
+  boton: { backgroundColor: c.primario, borderRadius: 8, padding: 10, marginTop: 8, alignItems: 'center' },
+  textoBoton: { color: c.sobreColor, fontSize: 15, fontWeight: '600' },
+  modal: { flex: 1, backgroundColor: c.fondo, padding: 16, paddingTop: 48, paddingBottom: 32 },
+  tituloModal: { fontSize: 22, fontWeight: 'bold', color: c.texto, marginBottom: 12 },
   buscador: {
-    backgroundColor: 'white', borderRadius: 8, borderWidth: 1, borderColor: '#ccc',
-    padding: 10, fontSize: 16, color: '#222', marginBottom: 8,
+    backgroundColor: c.tarjeta, borderRadius: 8, borderWidth: 1, borderColor: c.borde,
+    padding: 10, fontSize: 16, color: c.texto, marginBottom: 8,
   },
   opcion: {
     flexDirection: 'row', alignItems: 'center', paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: '#e0e0e0',
+    borderBottomWidth: 1, borderBottomColor: c.borde,
   },
   marca: { fontSize: 18 },
 });

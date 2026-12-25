@@ -9,12 +9,15 @@ import {
   sePuedeReintentar,
   textoSinConversacion,
 } from '../utils/conversacion';
+import { Paleta } from '../theme/paleta';
+import { useEstilos } from '../theme/TemaContext';
 
 type Props = {
   route: { params: { id: string; numero?: string } };
 };
 
 const ConversacionScreen: React.FC<Props> = ({ route }) => {
+  const styles = useEstilos(crearEstilos);
   const { id, numero } = route.params;
   const [resultado, setResultado] = useState<ResultadoConversacion | null>(null);
 
@@ -68,6 +71,7 @@ const ConversacionScreen: React.FC<Props> = ({ route }) => {
 };
 
 const BurbujaVista: React.FC<{ b: Burbuja }> = ({ b }) => {
+  const styles = useEstilos(crearEstilos);
   if (b.lado === 'centro') {
     return (
       <View style={styles.sistema}>
@@ -89,41 +93,41 @@ const BurbujaVista: React.FC<{ b: Burbuja }> = ({ b }) => {
   );
 };
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f5f5' },
+const crearEstilos = (c: Paleta) => StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.fondo },
   centrado: { justifyContent: 'center', alignItems: 'center', padding: 24 },
   contenido: { padding: 16, paddingBottom: 40 },
-  cargando: { color: '#666', fontSize: 16 },
-  numeroAviso: { fontSize: 16, fontWeight: 'bold', color: '#333', marginBottom: 12 },
-  aviso: { fontSize: 15, color: '#333', textAlign: 'center', lineHeight: 22 },
+  cargando: { color: c.textoTenue, fontSize: 16 },
+  numeroAviso: { fontSize: 16, fontWeight: 'bold', color: c.texto, marginBottom: 12 },
+  aviso: { fontSize: 15, color: c.texto, textAlign: 'center', lineHeight: 22 },
   reintentar: {
-    marginTop: 20, backgroundColor: '#007bff', paddingVertical: 10,
+    marginTop: 20, backgroundColor: c.primario, paddingVertical: 10,
     paddingHorizontal: 20, borderRadius: 8,
   },
-  reintentarTexto: { color: '#fff', fontWeight: 'bold' },
+  reintentarTexto: { color: c.sobreColor, fontWeight: 'bold' },
   cabecera: {
-    backgroundColor: '#fff', borderRadius: 10, padding: 14, marginBottom: 16,
-    borderLeftWidth: 4, borderLeftColor: '#007bff',
+    backgroundColor: c.tarjeta, borderRadius: 10, padding: 14, marginBottom: 16,
+    borderLeftWidth: 4, borderLeftColor: c.acento,
   },
-  titulo: { fontSize: 20, fontWeight: 'bold', color: '#222', marginBottom: 6 },
-  dato: { fontSize: 14, color: '#555', marginTop: 2 },
-  planB: { fontSize: 14, color: '#b26a00', marginTop: 6, fontWeight: '600' },
+  titulo: { fontSize: 20, fontWeight: 'bold', color: c.texto, marginBottom: 6 },
+  dato: { fontSize: 14, color: c.textoSuave, marginTop: 2 },
+  planB: { fontSize: 14, color: c.avisoTexto, marginTop: 6, fontWeight: '600' },
   fila: { flexDirection: 'row', marginVertical: 4 },
   filaIzquierda: { justifyContent: 'flex-start' },
   filaDerecha: { justifyContent: 'flex-end' },
   burbuja: { maxWidth: '80%', borderRadius: 14, paddingVertical: 8, paddingHorizontal: 12 },
-  burbujaPersonaje: { backgroundColor: '#fff', borderTopLeftRadius: 4 },
-  burbujaLlamante: { backgroundColor: '#d8ecff', borderTopRightRadius: 4 },
-  autor: { fontSize: 12, fontWeight: 'bold', color: '#007bff', marginBottom: 2 },
-  texto: { fontSize: 15, color: '#222' },
-  textoApagado: { color: '#888', fontStyle: 'italic' },
-  cortado: { color: '#999', fontStyle: 'italic', fontSize: 13 },
+  burbujaPersonaje: { backgroundColor: c.tarjeta, borderTopLeftRadius: 4 },
+  burbujaLlamante: { backgroundColor: c.infoFondo, borderTopRightRadius: 4 },
+  autor: { fontSize: 12, fontWeight: 'bold', color: c.acento, marginBottom: 2 },
+  texto: { fontSize: 15, color: c.texto },
+  textoApagado: { color: c.textoTenue, fontStyle: 'italic' },
+  cortado: { color: c.textoTenue, fontStyle: 'italic', fontSize: 13 },
   sistema: {
-    alignSelf: 'center', backgroundColor: '#fff3cd', borderRadius: 10,
+    alignSelf: 'center', backgroundColor: c.avisoFondo, borderRadius: 10,
     paddingVertical: 4, paddingHorizontal: 10, marginVertical: 6,
   },
-  sistemaTexto: { fontSize: 12, color: '#856404' },
-  pie: { textAlign: 'center', color: '#666', marginTop: 16, fontStyle: 'italic' },
+  sistemaTexto: { fontSize: 12, color: c.avisoTexto },
+  pie: { textAlign: 'center', color: c.textoTenue, marginTop: 16, fontStyle: 'italic' },
 });
 
 export default ConversacionScreen;

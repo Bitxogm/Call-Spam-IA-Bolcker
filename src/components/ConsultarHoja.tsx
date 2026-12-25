@@ -9,6 +9,8 @@ import { databaseService } from '../services/DataBaseService';
 import { TEXTO_EXTRANJERO, tarjetaDe, textoSinServidor } from '../utils/consulta';
 import { AVISO_PRIVACIDAD, CLAVE_AVISO_VISTO, FuenteNavegador, esExtranjero, formatearNumero,
          fuentesPara } from '../utils/fuentesConsulta';
+import { Paleta } from '../theme/paleta';
+import { useEstilos, useTema } from '../theme/TemaContext';
 
 type Props = {
   /** Ya en forma canónica; null = hoja cerrada */
@@ -17,6 +19,8 @@ type Props = {
 };
 
 const ConsultarHoja: React.FC<Props> = ({ numero, onClose }) => {
+  const styles = useEstilos(crearEstilos);
+  const { c } = useTema();
   const [resultado, setResultado] = useState<ResultadoConsulta | null>(null);
 
   useEffect(() => {
@@ -69,7 +73,7 @@ const ConsultarHoja: React.FC<Props> = ({ numero, onClose }) => {
             </View>
           ) : resultado === null ? (
             <View style={styles.cargando}>
-              <ActivityIndicator />
+              <ActivityIndicator color={c.acento} />
               <Text style={styles.textoCargando}>Consultando tu servidor…</Text>
             </View>
           ) : !resultado.ok ? (
@@ -107,34 +111,34 @@ const ConsultarHoja: React.FC<Props> = ({ numero, onClose }) => {
   );
 };
 
-const styles = StyleSheet.create({
-  fondo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+const crearEstilos = (c: Paleta) => StyleSheet.create({
+  fondo: { flex: 1, backgroundColor: c.velo },
   hoja: {
-    backgroundColor: '#f5f5f5', borderTopLeftRadius: 16, borderTopRightRadius: 16,
+    backgroundColor: c.fondo, borderTopLeftRadius: 16, borderTopRightRadius: 16,
     maxHeight: '80%',
   },
   contenido: { padding: 18, paddingBottom: 30 },
-  titulo: { fontSize: 20, fontWeight: 'bold', color: '#222', marginBottom: 12 },
+  titulo: { fontSize: 20, fontWeight: 'bold', color: c.texto, marginBottom: 12 },
   cargando: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  textoCargando: { color: '#666' },
+  textoCargando: { color: c.textoTenue },
   tarjeta: {
-    backgroundColor: '#fff', borderRadius: 10, padding: 12, marginBottom: 12,
-    borderLeftWidth: 4, borderLeftColor: '#007bff',
+    backgroundColor: c.tarjeta, borderRadius: 10, padding: 12, marginBottom: 12,
+    borderLeftWidth: 4, borderLeftColor: c.acento,
   },
-  nombreFuente: { fontSize: 13, fontWeight: 'bold', color: '#007bff', marginBottom: 4 },
-  textoTarjeta: { fontSize: 15, color: '#222' },
-  aviso: { fontSize: 14, color: '#b26a00', fontWeight: '600', marginTop: 4 },
-  pie: { fontSize: 12, color: '#888', marginTop: 4 },
-  subtitulo: { fontSize: 13, color: '#555', marginTop: 4, marginBottom: 6 },
+  nombreFuente: { fontSize: 13, fontWeight: 'bold', color: c.acento, marginBottom: 4 },
+  textoTarjeta: { fontSize: 15, color: c.texto },
+  aviso: { fontSize: 14, color: c.avisoTexto, fontWeight: '600', marginTop: 4 },
+  pie: { fontSize: 12, color: c.textoTenue, marginTop: 4 },
+  subtitulo: { fontSize: 13, color: c.textoSuave, marginTop: 4, marginBottom: 6 },
   fuente: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    backgroundColor: '#fff', borderRadius: 8, paddingVertical: 12, paddingHorizontal: 14,
-    marginBottom: 8, borderWidth: 1, borderColor: '#ccd6f6',
+    backgroundColor: c.tarjeta, borderRadius: 8, paddingVertical: 12, paddingHorizontal: 14,
+    marginBottom: 8, borderWidth: 1, borderColor: c.borde,
   },
-  fuenteNombre: { fontSize: 15, fontWeight: '600', color: '#3a5bc7' },
-  fuenteDominio: { fontSize: 13, color: '#666' },
+  fuenteNombre: { fontSize: 15, fontWeight: '600', color: c.acento },
+  fuenteDominio: { fontSize: 13, color: c.textoTenue },
   cerrar: { alignItems: 'center', marginTop: 8, padding: 10 },
-  cerrarTexto: { color: '#007bff', fontWeight: '600', fontSize: 15 },
+  cerrarTexto: { color: c.acento, fontWeight: '600', fontSize: 15 },
 });
 
 export default ConsultarHoja;

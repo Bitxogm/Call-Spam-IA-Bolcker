@@ -1,32 +1,43 @@
 // src/screens/AnswerHangupSettingsScreen.tsx
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Alert, Switch, PermissionsAndroid, Platform, Linking, Permission } from 'react-native';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Alert, AppState, PermissionsAndroid, Platform, Linking, Permission } from 'react-native';
 import { answerHangupService } from '../services/AnswerHangupService';
-import backendSyncService from '../services/BackendSyncService';
-import callForwardingService from '../services/CallForwardingService';
-import { pedirPermisoNotificaciones } from '../utils/permisoNotificaciones';
+import { cambiarModo, textoCambio } from '../services/CambioModo';
+import { Modo } from '../utils/estadoProteccion';
+import Interruptor from '../components/Interruptor';
+import { Paleta } from '../theme/paleta';
+import { useEstilos } from '../theme/TemaContext';
 
 type AnswerHangupSettingsScreenProps = {
   navigation: any;
 };
 
 export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupSettingsScreenProps) {
+  const styles = useEstilos(crearEstilos);
   const [isEnabled, setIsEnabled] = useState(false);
-  const [mode, setMode] = useState<'HANGUP_IMMEDIATELY' | 'BACKEND_FIXED' | 'BACKEND_AI'>('HANGUP_IMMEDIATELY');
+  const [mode, setMode] = useState<Modo>('HANGUP_IMMEDIATELY');
+  const [cambiando, setCambiando] = useState(false);
   const [delay, setDelay] = useState(2);
   const [loading, setLoading] = useState(true);
-  const [isAccessibilityEnabled, setIsAccessibilityEnabled] = useState(false);
+  // null = aún sin comprobar: no se muestra ni el aviso ni la confirmación
+  const [isAccessibilityEnabled, setIsAccessibilityEnabled] = useState<boolean | null>(null);
   const [checkingAccessibility, setCheckingAccessibility] = useState(false);
 
   // Cargar configuración al iniciar
   useEffect(() => {
     loadSettings();
     checkAccessibilityService();
+
+    // Al volver de los ajustes de Android, el servicio puede haber cambiado
+    const suscripcion = AppState.addEventListener('change', (estado) => {
+      if (estado === 'active') checkAccessibilityService();
+    });
+    return () => suscripcion.remove();
   }, []);
 
   // Verificar Accessibility Service cuando cambie el modo o se active
   useEffect(() => {
-    if (isEnabled && (mode === 'BACKEND_FIXED' || mode === 'BACKEND_AI')) {
+    if (isEnabled && mode === 'HANGUP_IMMEDIATELY') {
       checkAccessibilityService();
     }
   }, [mode, isEnabled]);
@@ -55,7 +66,7 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
       if (!hasPermissions) {
         Alert.alert(
           '⚠️ Permisos Faltantes',
-          'Se requieren permisos de lectura del registro de llamadas para que Answer+Hangup funcione correctamente.',
+          'Se requieren permisos de lectura del registro de llamadas para responder al spam.',
           [
             { text: 'Cancelar', style: 'cancel' },
             {
@@ -77,8 +88,8 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
       Alert.alert(
         value ? '✅ Activado' : '⚠️ Desactivado',
         value
-          ? 'Answer+Hangup activado. Las llamadas spam serán procesadas automáticamente.'
-          : 'Answer+Hangup desactivado. Solo se usarán otras medidas de bloqueo.'
+          ? 'Respuesta automática activada. Las llamadas spam serán procesadas automáticamente.'
+          : 'Respuesta automática desactivada. Solo se usarán otras medidas de bloqueo.'
       );
     } catch (error) {
       Alert.alert('Error', 'No se pudo cambiar el estado');
@@ -160,12 +171,12 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
       if (allGranted) {
         Alert.alert(
           '✅ Permisos Concedidos',
-          'Todos los permisos necesarios han sido concedidos. Answer+Hangup funcionará correctamente.'
+          'Todos los permisos necesarios han sido concedidos.'
         );
       } else {
         Alert.alert(
           '⚠️ Permisos Faltantes',
-          'Algunos permisos no fueron concedidos. Answer+Hangup puede no funcionar correctamente.\n\n' +
+          'Algunos permisos no fueron concedidos. La respuesta automática puede fallar.\n\n' +
           'CRÍTICO: El permiso "Registro de llamadas" es necesario para detectar llamadas entrantes en Android 9+.'
         );
       }
@@ -210,69 +221,25 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
         '3. Acepta el permiso cuando se solicite\n' +
         '4. Regresa a esta pantalla\n\n' +
         'Cuando regreses, la app verificará automáticamente el estado.',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              // Verificar después de 3 segundos para dar tiempo al usuario
-              setTimeout(() => {
-                checkAccessibilityService();
-              }, 3000);
-            }
-          }
-        ]
+        [{ text: 'OK' }]
       );
     } catch (error) {
       Alert.alert('Error', 'No se pudo abrir la configuración de Accesibilidad');
     }
   };
 
-  const handleModeChange = async (newMode: 'HANGUP_IMMEDIATELY' | 'BACKEND_FIXED' | 'BACKEND_AI') => {
+  const handleModeChange = async (newMode: Modo) => {
+    if (cambiando) return;
+    setCambiando(true);
     try {
-      // Mapear nuevos modos a los estados internos del servicio si es necesario
-      // O simplemente actualizar el servicio para soportar estos nuevos strings
-      await answerHangupService.setMode(newMode as any);
+      const { titulo, texto } = textoCambio(newMode, await cambiarModo(newMode));
       setMode(newMode);
-
-      // Android 13+: sin este permiso no se ve ninguna notificación de spam
-      await pedirPermisoNotificaciones();
-
-      // 🔑 CONFIGURAR DESVÍO AUTOMÁTICO SEGÚN MODO
-      console.log('⚙️ Configurando desvío de llamadas para modo:', newMode);
-      const forwardingSuccess = await callForwardingService.configureForMode(newMode);
-
-      if (!forwardingSuccess) {
-        console.warn('⚠️ Desvío automático falló - usuario debe configurar manualmente');
-      }
-
-      // Sincronizar con el backend si es uno de los modos de Zadarma
-      if (newMode === 'BACKEND_FIXED' || newMode === 'BACKEND_AI') {
-        backendSyncService.syncMode(newMode === 'BACKEND_AI' ? 'AI' : 'FIXED');
-      }
-
-      const modeDescriptions = {
-        HANGUP_IMMEDIATELY: '🛡️ Escudo 1: Se colgará la llamada inmediatamente.\n\n📞 Desvío desactivado (##67#).',
-        BACKEND_FIXED: '🔊 Escudo 2: Llamadas spam se desviarán a Zadarma.\n\n📞 Desvío activado (*67*919933065#).\n\nZadarma reproducirá el mensaje fijo.',
-        BACKEND_AI: '🤖 Escudo 3: Llamadas spam se desviarán a Zadarma.\n\n📞 Desvío activado (*67*919933065#).\n\nManolo (IA) conversará con el spammer.'
-      };
-
-      Alert.alert(
-        '✅ Modo Cambiado',
-        modeDescriptions[newMode] +
-        (forwardingSuccess ? '' : '\n\n⚠️ Si el desvío no se activó automáticamente, configúralo manualmente en el teclado.')
-      );
+      Alert.alert(titulo, texto);
     } catch (error) {
       console.error('Error cambiando modo:', error);
       Alert.alert('Error', 'No se pudo cambiar el modo');
-    }
-  };
-
-  const handleDelayChange = async (newDelay: number) => {
-    try {
-      await answerHangupService.setHangupDelay(newDelay);
-      setDelay(newDelay);
-    } catch (error) {
-      Alert.alert('Error', 'No se pudo cambiar el delay');
+    } finally {
+      setCambiando(false);
     }
   };
 
@@ -289,8 +256,8 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
 
       {/* HEADER */}
       <View style={styles.header}>
-        <Text style={styles.title}>⚙️ Answer+Hangup</Text>
-        <Text style={styles.subtitle}>Configuración de auto-respuesta</Text>
+        <Text style={styles.title}>📵 Respuesta al spam</Text>
+        <Text style={styles.subtitle}>Qué pasa cuando te llama un spammer</Text>
       </View>
 
       {/* BOTÓN DE DIAGNÓSTICO (solo desarrollo) */}
@@ -304,7 +271,7 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
       )}
 
       {/* ADVERTENCIA DE ACCESSIBILITY SERVICE */}
-      {isEnabled && (mode === 'BACKEND_FIXED' || mode === 'BACKEND_AI') && !isAccessibilityEnabled && (
+      {isEnabled && mode === 'HANGUP_IMMEDIATELY' && isAccessibilityEnabled === false && (
         <View style={styles.accessibilityWarning}>
           <View style={styles.warningHeader}>
             <Text style={styles.warningIcon}>⚠️</Text>
@@ -312,12 +279,12 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
           </View>
 
           <Text style={styles.warningText}>
-            Para usar Modo 2 (IVR) o Modo 3 (IA), necesitas activar el Servicio de Accesibilidad de SpamBlocker.
+            El Modo 1 necesita el Servicio de Accesibilidad de SpamBlocker. Sin él, la app detecta el spam pero no cuelga.
           </Text>
 
           <Text style={styles.warningDescription}>
-            Este servicio permite que la app conteste automáticamente las llamadas spam.
-            NO recopila información personal y solo se activa cuando Answer+Hangup está habilitado.
+            Este servicio permite que la app conteste y cuelgue las llamadas spam.
+            Los modos 2 y 3 no lo necesitan.
           </Text>
 
           <TouchableOpacity
@@ -340,7 +307,7 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
       )}
 
       {/* CONFIRMACIÓN DE ACCESSIBILITY SERVICE */}
-      {isEnabled && (mode === 'BACKEND_FIXED' || mode === 'BACKEND_AI') && isAccessibilityEnabled && (
+      {isEnabled && mode === 'HANGUP_IMMEDIATELY' && isAccessibilityEnabled === true && (
         <View style={styles.accessibilitySuccess}>
           <Text style={styles.successIcon}>✅</Text>
           <Text style={styles.successText}>Servicio de Accesibilidad activado correctamente</Text>
@@ -351,17 +318,12 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
       <View style={styles.section}>
         <View style={styles.switchContainer}>
           <View style={styles.switchLabel}>
-            <Text style={styles.sectionTitle}>Activar Answer+Hangup</Text>
+            <Text style={styles.sectionTitle}>Respuesta automática</Text>
             <Text style={styles.sectionDescription}>
-              Contestar y procesar automáticamente llamadas spam
+              Aplicar el modo elegido a las llamadas spam
             </Text>
           </View>
-          <Switch
-            value={isEnabled}
-            onValueChange={handleToggleEnabled}
-            trackColor={{ false: '#767577', true: '#81b0ff' }}
-            thumbColor={isEnabled ? '#007bff' : '#f4f3f4'}
-          />
+          <Interruptor valor={isEnabled} onCambio={handleToggleEnabled} etiqueta="Respuesta automática" />
         </View>
       </View>
 
@@ -371,7 +333,7 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Modo de Acción</Text>
             <Text style={styles.sectionDescription}>
-              ¿Qué hacer después de contestar la llamada?
+              {cambiando ? 'Cambiando…' : '¿Qué hacer con las llamadas spam?'}
             </Text>
 
             {/* MODO 1: Colgar inmediatamente */}
@@ -387,8 +349,7 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
                 <Text style={styles.modeTitle}>Modo 1: Colgar Inmediatamente</Text>
               </View>
               <Text style={styles.modeDescription}>
-                Contestar y colgar después de {delay} segundo{delay > 1 ? 's' : ''}.
-                Rápido y efectivo.
+                La app contesta y cuelga a {delay === 1 ? 'un segundo' : `los ${delay} segundos`}. El tiempo se cambia en Ajustes.
               </Text>
               {mode === 'HANGUP_IMMEDIATELY' && (
                 <Text style={styles.modeStatus}>✅ Activo</Text>
@@ -405,18 +366,17 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
             >
               <View style={styles.modeHeader}>
                 <Text style={styles.modeIcon}>🔊</Text>
-                <Text style={styles.modeTitle}>Escudo 2: Mensaje Fijo (Backend)</Text>
+                <Text style={styles.modeTitle}>Modo 2: Mensaje Fijo</Text>
               </View>
               <Text style={styles.modeDescription}>
-                El móvil rechaza y Zadarma contesta con un mensaje profesional fijo.
-                Ideal para discreción total.
+                El móvil rechaza la llamada y el servidor contesta con un mensaje fijo.
               </Text>
               {mode === 'BACKEND_FIXED' && (
                 <Text style={styles.modeStatus}>✅ Activo</Text>
               )}
             </TouchableOpacity>
 
-            {/* MODO 3: IA Víctor (Backend) */}
+            {/* MODO 3: Conversación con IA */}
             <TouchableOpacity
               style={[
                 styles.modeOption,
@@ -426,11 +386,10 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
             >
               <View style={styles.modeHeader}>
                 <Text style={styles.modeIcon}>🤖</Text>
-                <Text style={styles.modeTitle}>Escudo 3: IA Víctor (Backend)</Text>
+                <Text style={styles.modeTitle}>Modo 3: Conversación con IA</Text>
               </View>
               <Text style={styles.modeDescription}>
-                El móvil rechaza y Víctor inicia una conversación infinita con el spammer.
-                Puro arte en la nube.
+                El móvil rechaza la llamada y Manolo, Paquita o Patxi hablan con el spammer desde el servidor.
               </Text>
               {mode === 'BACKEND_AI' && (
                 <Text style={styles.modeStatus}>✅ Activo</Text>
@@ -438,46 +397,15 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
             </TouchableOpacity>
           </View>
 
-          {/* DELAY (solo para Modo 1) */}
-          {mode === 'HANGUP_IMMEDIATELY' && (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Delay antes de colgar</Text>
-              <Text style={styles.sectionDescription}>
-                Segundos de espera antes de colgar (1-5s)
-              </Text>
-
-              <View style={styles.delayContainer}>
-                {[1, 2, 3, 4, 5].map((seconds) => (
-                  <TouchableOpacity
-                    key={seconds}
-                    style={[
-                      styles.delayButton,
-                      delay === seconds && styles.delayButtonSelected
-                    ]}
-                    onPress={() => handleDelayChange(seconds)}
-                  >
-                    <Text style={[
-                      styles.delayButtonText,
-                      delay === seconds && styles.delayButtonTextSelected
-                    ]}>
-                      {seconds}s
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          )}
-
-
           {/* INFO ADICIONAL */}
           <View style={styles.infoBox}>
             <Text style={styles.infoTitle}>ℹ️ Información</Text>
             <Text style={styles.infoText}>
-              • Answer+Hangup solo procesa llamadas detectadas como spam{'\n'}
+              • Solo actúa con las llamadas detectadas como spam{'\n'}
               • Requiere permiso "Registro de llamadas" (READ_CALL_LOG){'\n'}
-              • Modos 2 y 3 activan el desvío incondicional (*21*34919933065#){'\n'}
-              • La llamada se desvía en la red del operador: tu móvil no suena{'\n'}
-              • Manolo (IA) atiende en el servidor y el spammer nunca llega a ti.
+              • Los modos 2 y 3 activan el desvío del operador (*67*919933065#); el Modo 1 lo quita (##67#){'\n'}
+              • Al rechazar un spam, el operador lo desvía al servidor: tu móvil no suena{'\n'}
+              • Atiende el mensaje fijo (Modo 2) o Manolo, Paquita o Patxi (Modo 3).
             </Text>
           </View>
         </>
@@ -487,10 +415,10 @@ export default function AnswerHangupSettingsScreen({ navigation }: AnswerHangupS
   );
 }
 
-const styles = StyleSheet.create({
+const crearEstilos = (c: Paleta) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: c.fondo,
   },
   scrollContent: {
     padding: 20,
@@ -502,7 +430,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#cccccc',
+    color: c.textoSuave,
     fontSize: 18,
     fontWeight: 'bold',
   },
@@ -513,22 +441,22 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#ff4444',
+    color: c.marca,
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 16,
-    color: '#cccccc',
+    color: c.textoSuave,
   },
   diagnosticButton: {
-    backgroundColor: '#007bff',
+    backgroundColor: c.primario,
     padding: 12,
     borderRadius: 8,
     alignItems: 'center',
     marginBottom: 20,
   },
   diagnosticButtonText: {
-    color: '#ffffff',
+    color: c.sobreColor,
     fontSize: 16,
     fontWeight: 'bold',
   },
@@ -538,19 +466,19 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#ffffff',
+    color: c.texto,
     marginBottom: 8,
   },
   sectionDescription: {
     fontSize: 14,
-    color: '#999999',
+    color: c.textoTenue,
     marginBottom: 15,
   },
   switchContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#2a2a2a',
+    backgroundColor: c.tarjeta,
     padding: 16,
     borderRadius: 12,
   },
@@ -559,7 +487,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   modeOption: {
-    backgroundColor: '#2a2a2a',
+    backgroundColor: c.tarjeta,
     padding: 16,
     borderRadius: 12,
     marginBottom: 12,
@@ -567,8 +495,8 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   modeOptionSelected: {
-    borderColor: '#007bff',
-    backgroundColor: '#1a3a5a',
+    borderColor: c.acento,
+    backgroundColor: c.infoFondo,
   },
   modeHeader: {
     flexDirection: 'row',
@@ -583,70 +511,45 @@ const styles = StyleSheet.create({
   modeTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#ffffff',
+    color: c.texto,
     flex: 1,
   },
   modeDescription: {
     fontSize: 14,
-    color: '#aaaaaa',
+    color: c.textoSuave,
     lineHeight: 20,
   },
   modeStatus: {
     fontSize: 14,
     fontWeight: 'bold',
-    color: '#00ff88',
+    color: c.exitoTexto,
     marginTop: 8,
   },
-  delayContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    marginTop: 10,
-  },
-  delayButton: {
-    backgroundColor: '#2a2a2a',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  delayButtonSelected: {
-    borderColor: '#007bff',
-    backgroundColor: '#1a3a5a',
-  },
-  delayButtonText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#cccccc',
-  },
-  delayButtonTextSelected: {
-    color: '#ffffff',
-  },
   infoBox: {
-    backgroundColor: '#2a2a3a',
+    backgroundColor: c.infoFondo,
     padding: 16,
     borderRadius: 12,
     borderLeftWidth: 4,
-    borderLeftColor: '#007bff',
+    borderLeftColor: c.acento,
   },
   infoTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#ffffff',
+    color: c.texto,
     marginBottom: 8,
   },
   infoText: {
     fontSize: 14,
-    color: '#cccccc',
+    color: c.textoSuave,
     lineHeight: 22,
   },
   accessibilityWarning: {
-    backgroundColor: '#3a2a1a',
+    backgroundColor: c.avisoFondo,
     padding: 16,
     borderRadius: 12,
     marginBottom: 20,
     borderWidth: 2,
-    borderColor: '#ff9900',
+    borderColor: c.aviso,
   },
   warningHeader: {
     flexDirection: 'row',
@@ -660,54 +563,54 @@ const styles = StyleSheet.create({
   warningTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#ff9900',
+    color: c.avisoTexto,
     flex: 1,
   },
   warningText: {
     fontSize: 14,
-    color: '#ffcc88',
+    color: c.avisoTexto,
     marginBottom: 12,
     lineHeight: 20,
     fontWeight: '600',
   },
   warningDescription: {
     fontSize: 13,
-    color: '#cccccc',
+    color: c.textoSuave,
     marginBottom: 16,
     lineHeight: 19,
   },
   accessibilityButton: {
-    backgroundColor: '#ff9900',
+    backgroundColor: c.naranja,
     padding: 14,
     borderRadius: 8,
     alignItems: 'center',
     marginBottom: 10,
   },
   accessibilityButtonText: {
-    color: '#000000',
+    color: c.sobreColor,
     fontSize: 15,
     fontWeight: 'bold',
   },
   recheckButton: {
-    backgroundColor: '#2a2a2a',
+    backgroundColor: c.tarjeta,
     padding: 10,
     borderRadius: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#555555',
+    borderColor: c.borde,
   },
   recheckButtonText: {
-    color: '#aaaaaa',
+    color: c.textoSuave,
     fontSize: 14,
     fontWeight: '600',
   },
   accessibilitySuccess: {
-    backgroundColor: '#1a3a2a',
+    backgroundColor: c.exitoFondo,
     padding: 14,
     borderRadius: 12,
     marginBottom: 20,
     borderWidth: 2,
-    borderColor: '#00ff88',
+    borderColor: c.exitoTexto,
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -717,7 +620,7 @@ const styles = StyleSheet.create({
   },
   successText: {
     fontSize: 15,
-    color: '#00ff88',
+    color: c.exitoTexto,
     fontWeight: '600',
     flex: 1,
   },

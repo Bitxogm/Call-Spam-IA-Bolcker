@@ -31,8 +31,11 @@ export interface AppSettings {
 class DatabaseService {
   private db: SQLite.SQLiteDatabase | null = null;
 
+  /** Se cumple al terminar de abrir la base, también si falla. Antes, getSetting() da null. */
+  readonly preparada: Promise<void>;
+
   constructor() {
-    this.initDatabase();
+    this.preparada = this.initDatabase();
   }
 
   // Inicializar base de datos (versión moderna de Expo SQLite)

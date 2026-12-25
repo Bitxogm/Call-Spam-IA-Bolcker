@@ -18,8 +18,12 @@ import { databaseService } from '../services/DataBaseService';
 import ConsultarHoja from '../components/ConsultarHoja';
 import { numeroConsultable } from '../utils/fuentesConsulta';
 import { MOTIVO_EXTRANJERO, paisDelHistorial } from '../utils/paises';
+import { Paleta } from '../theme/paleta';
+import { useEstilos, useTema } from '../theme/TemaContext';
 
 const CallHistoryScreen: React.FC = () => {
+  const styles = useEstilos(crearEstilos);
+  const { c } = useTema();
   const navigation = useNavigation<any>();
   const [history, setHistory] = useState<HistoryRow[]>([]);
   // Número (9 dígitos) de la hoja "Consultar" abierta; null = cerrada
@@ -170,19 +174,19 @@ const CallHistoryScreen: React.FC = () => {
   const getReasonColor = (reason: string) => {
     switch (reason) {
       case 'Manolo (Modo 2/3)':
-        return '#007bff';
+        return c.primario;
       case 'Blacklist':
-        return '#dc3545';
+        return c.peligro;
       case 'Modo Radical':
-        return '#ffc107';
+        return c.naranja;
       case 'Premium':
-        return '#fd7e14';
+        return c.naranja;
       case MOTIVO_EXTRANJERO:
-        return '#dc3545';
+        return c.peligro;
       case 'Unknown':
-        return '#6c757d';
+        return c.neutro;
       default:
-        return '#007bff';
+        return c.primario;
     }
   };
 
@@ -268,7 +272,7 @@ const CallHistoryScreen: React.FC = () => {
           history.map((record, index) => (
             <View key={index} style={[
               styles.callEntry,
-              { borderLeftColor: record.origen === 'servidor' ? '#007bff' : '#dc3545' }
+              { borderLeftColor: record.origen === 'servidor' ? c.acento : c.peligro }
             ]}>
               <View style={styles.callHeader}>
                 <View style={styles.callInfo}>
@@ -340,43 +344,42 @@ const CallHistoryScreen: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const crearEstilos = (c: Paleta) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: c.fondo,
   },
   header: {
-    backgroundColor: '#dc3545',
-    padding: 20,
-    paddingTop: 40,
+    backgroundColor: c.tarjeta,
+    padding: 16,
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#fff',
+    color: c.texto,
     marginBottom: 5,
   },
   subtitle: {
     fontSize: 14,
-    color: '#e0e0e0',
+    color: c.textoTenue,
   },
   actions: {
     flexDirection: 'row',
     padding: 10,
     gap: 10,
-    backgroundColor: '#fff',
+    backgroundColor: c.tarjeta,
     borderBottomWidth: 1,
-    borderBottomColor: '#ddd',
+    borderBottomColor: c.borde,
   },
   clearButton: {
     flex: 1,
-    backgroundColor: '#dc3545',
+    backgroundColor: c.peligro,
     padding: 12,
     borderRadius: 8,
     alignItems: 'center',
   },
   buttonText: {
-    color: '#fff',
+    color: c.sobreColor,
     fontWeight: 'bold',
     fontSize: 14,
   },
@@ -391,22 +394,22 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 18,
-    color: '#666',
+    color: c.textoTenue,
     marginBottom: 10,
   },
   emptySubtext: {
     fontSize: 14,
-    color: '#999',
+    color: c.textoTenue,
   },
   resumenCarga: {
     fontSize: 12,
-    color: '#bbb',
+    color: c.textoTenue,
     marginTop: 12,
   },
   avisos: {
-    backgroundColor: '#fff3cd',
+    backgroundColor: c.avisoFondo,
     borderLeftWidth: 4,
-    borderLeftColor: '#ff9800',
+    borderLeftColor: c.aviso,
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginHorizontal: 10,
@@ -416,22 +419,22 @@ const styles = StyleSheet.create({
   avisosTitulo: {
     fontSize: 12,
     fontWeight: 'bold',
-    color: '#856404',
+    color: c.avisoTexto,
     marginBottom: 2,
   },
   avisoTexto: {
     fontSize: 11,
-    color: '#856404',
+    color: c.avisoTexto,
     fontFamily: 'monospace',
   },
   callEntry: {
-    backgroundColor: '#fff',
+    backgroundColor: c.tarjeta,
     padding: 15,
     marginBottom: 10,
     borderRadius: 8,
     borderLeftWidth: 4,
-    borderLeftColor: '#dc3545',
-    shadowColor: '#000',
+    borderLeftColor: c.peligro,
+    shadowColor: c.sombra,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
@@ -452,12 +455,12 @@ const styles = StyleSheet.create({
   callNumber: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#333',
+    color: c.texto,
     fontFamily: 'monospace',
   },
   origenBadge: {
     fontSize: 11,
-    color: '#888',
+    color: c.textoTenue,
     marginTop: 2,
   },
   reasonBadge: {
@@ -468,13 +471,13 @@ const styles = StyleSheet.create({
     maxWidth: '55%',
   },
   reasonText: {
-    color: '#fff',
+    color: c.sobreColor,
     fontSize: 12,
     fontWeight: 'bold',
   },
   pais: {
     fontSize: 14,
-    color: '#333',
+    color: c.texto,
     marginBottom: 8,
   },
   callDetails: {
@@ -486,11 +489,11 @@ const styles = StyleSheet.create({
   },
   callTimestamp: {
     fontSize: 12,
-    color: '#666',
+    color: c.textoTenue,
   },
   callAction: {
     fontSize: 12,
-    color: '#007bff',
+    color: c.acento,
     fontWeight: '600',
     flexShrink: 1,
   },
@@ -504,43 +507,43 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   blockButton: {
-    backgroundColor: '#fff0f0',
+    backgroundColor: c.peligroFondo,
     padding: 8,
     borderRadius: 6,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#f6ccd6',
+    borderColor: c.borde,
   },
   blockButtonText: {
     fontSize: 12,
-    color: '#c73a5b',
+    color: c.peligroTexto,
     fontWeight: '600',
   },
   tellowsButton: {
     marginTop: 10,
-    backgroundColor: '#f0f4ff',
+    backgroundColor: c.infoFondo,
     padding: 8,
     borderRadius: 6,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#ccd6f6',
+    borderColor: c.borde,
   },
   tellowsButtonText: {
     fontSize: 12,
-    color: '#3a5bc7',
+    color: c.acento,
     fontWeight: '600',
   },
   conversacionButton: {
-    backgroundColor: '#f0fff4',
+    backgroundColor: c.exitoFondo,
     padding: 8,
     borderRadius: 6,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#c3e6cb',
+    borderColor: c.borde,
   },
   conversacionButtonText: {
     fontSize: 12,
-    color: '#1e7e34',
+    color: c.exitoTexto,
     fontWeight: '600',
   },
 });
