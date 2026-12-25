@@ -141,7 +141,7 @@ SQLite (`sqlite3`, de la librería estándar de Python) en `/root/ai_bridge/list
 
 ```
 numeros_externos
-  numero            TEXT     -- normalizado: los últimos 9 dígitos, como normalizarNumero() de la app
+  numero            TEXT     -- forma canónica, como normalizarNumero() de la app: 9 cifras, o + y prefijo si es extranjero
   fuente            TEXT     -- 'telefonospam' | 'pasar_y_bloquear' | 'atendida'
   denuncias         INTEGER  -- de la ficha; en 'atendida', los días distintos que llamó
   fiable            INTEGER  -- votos "Fiable" de la ficha
@@ -195,7 +195,7 @@ Las rutas van por el mismo camino que el resto: `manolo.bitxodev.com` detrás de
 `POST /blacklist/propios`, con el mismo token y el cuerpo `{ "numero": "...", "origen": "pasar_y_bloquear" }`:
 
 - La app lo usará en la fase 2, al pulsar "Pasar y bloquear".
-- Admite cualquier número de 9 dígitos que no esté en "nunca bloquear": a diferencia del filtro de la fuente externa, esto lo has decidido tú.
+- Admite cualquier número de 9 dígitos, o extranjero con su prefijo, que no esté en "nunca bloquear": a diferencia del filtro de la fuente externa, esto lo has decidido tú.
 - Errores: 400 si el número o el origen no valen; 409 si está en "nunca bloquear".
 
 ## 8. App (fase 2)

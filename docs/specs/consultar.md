@@ -35,7 +35,9 @@ Que el botón "🔍 Consultar" del historial deje de abrir solo tellows. Tendrá
 | TelefonoSpam | Denuncias | **No** | El scraper de la lista externa respeta sus bloqueos (ADR-002); no autoriza el acceso automático de forma expresa | **Fuera** (abajo) |
 | QuiénLlama | Denuncias | **No** | Sus condiciones (punto 9) prohíben robots sin consentimiento | **Fuera** (abajo) |
 
-`<n>` es el número normalizado: sus últimos 9 dígitos, como `normalizarNumero()`.
+`<n>` es el número en forma canónica (`normalizarNumero()`): 9 cifras si es español, `+` y su prefijo si es extranjero.
+
+**Extranjeros:** la CNMC solo tiene la numeración española, así que la app no pregunta al servidor y lo dice en la hoja. Solo salen las webs cuya URL admite otro país: spamcalls (`/es/num/31…`) y Google (`"+31…"`).
 
 **Por qué quedan fuera TelefonoSpam y QuiénLlama, también en el navegador:** las dos publican listas de "últimos números buscados". Una consulta de buena fe (tu médico, un vecino) puede acabar apareciendo ahí. Si más adelante se quieren, es una línea en `src/utils/fuentesConsulta.ts`.
 
@@ -140,7 +142,7 @@ Un módulo nuevo, `numeracion.py` (solo librería estándar), y un timer, `manol
   
   **Que falle una no afecta a las demás.**
 - **`datos.aviso`:** `tarificacion_adicional`, `llamadas_comerciales`, `libre_con_portados` o `null`. La app lo usa para el ⚠️.
-- **Errores de la petición:** 400 si el número no tiene 9 dígitos tras normalizarlo; 401 sin token.
+- **Errores de la petición:** 400 si no es un número español de 9 dígitos tras normalizarlo (los extranjeros incluidos); 401 sin token.
 - **Caché:**
   - la CNMC no la necesita: es local;
   - si se añade una fuente remota, cada una lleva la suya por número, de 7 días, para no repetir consultas.
@@ -150,7 +152,7 @@ Un módulo nuevo, `numeracion.py` (solo librería estándar), y un timer, `manol
 ### Botón
 
 - **"🔍 Consultar"** sigue **solo en las tarjetas del Historial** y abre una hoja (modal) en lugar de tellows.
-- **No sale en números ocultos** ("Desconocido", "Privado"…), ni en los que no tienen 9 dígitos tras normalizarlos.
+- **No sale en números ocultos** ("Desconocido", "Privado"…), ni en los cortos. En los extranjeros, sí.
 
 ### Hoja "Consultar"
 

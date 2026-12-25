@@ -13,7 +13,7 @@ paths: ["vps_backend/**"]
 - `GET /call_log` — últimas 50 llamadas atendidas por el servidor, ordenadas por `timestamp_inicio` desc. Las escribe `manolo_ari.py` en `<BRIDGE_DIR>/call_log.json`; las consume `CallHistoryScreen` vía `BackendSyncService.getCallLog()`
 - `GET /call_log/<id>/conversacion` — lo que oyó y dijo quien llamó (Modo 3). 200 con la conversación; en Modo 2, 200 con `turnos: []`; 400 si el id no vale; 404 con `motivo`: `en_curso`, `sin_conversacion` o `caducada`. `DELETE /call_log` borra también todas las conversaciones
 - `GET /blacklist` — lista negra externa: `estado` del scraper (`ok`, `bloqueada`, `web_cambiada`, `sin_datos`, `error_red`) y los números activos, sin los de "nunca bloquear". Siempre trae la última lista buena
-- `GET /consulta/<numero>` — para el botón "Consultar": lista de fuentes que permiten acceso automático, cada una con su `estado` (`ok`, `no_consta`, `sin_datos`, `bloqueada`, `error`). Hoy solo la CNMC, consultada en local (`numeracion.db`): ningún número sale del servidor. 400 si no son 9 dígitos
+- `GET /consulta/<numero>` — para el botón "Consultar": lista de fuentes que permiten acceso automático, cada una con su `estado` (`ok`, `no_consta`, `sin_datos`, `bloqueada`, `error`). Hoy solo la CNMC, consultada en local (`numeracion.db`): ningún número sale del servidor. 400 si no es un número español de 9 dígitos (los extranjeros no se recortan)
 - `POST /blacklist/propios` — body `{"numero", "origen": "pasar_y_bloquear"}`; 400 si no vale, 409 si está en "nunca bloquear"
 
 ## Lista negra externa (`listas_externas.py`)

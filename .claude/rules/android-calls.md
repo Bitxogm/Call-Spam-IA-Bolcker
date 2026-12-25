@@ -29,4 +29,4 @@ paths: ["android/app/src/main/java/**"]
 | `##67#`                | CallForwardingManager.java    | USSD desactivar                                 |
 | `*#67#`                | CallForwardingManager.java    | USSD consultar estado                           |
 | `"/ivr_corporate.mp3"` | CallAccessibilityService.java | Ruta MP3 on-device — ya nadie genera el fichero |
-| últimos 9 dígitos      | AnswerHangupHelper.java       | Normalización España                            |
+| forma canónica         | NumeroTelefono.java           | Españoles 9 cifras, extranjeros `+…` completo. Misma función en `listaNegra.ts` y `listas_externas.py`: si cambia una, cambian las tres (`tests-compartidos/numeros_canonicos.tsv`) |
