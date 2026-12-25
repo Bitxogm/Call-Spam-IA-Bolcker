@@ -28,7 +28,10 @@ Bloqueador de llamadas spam para Android con tres modos de operación, incluido 
   - **🚫 Bloquear.**
   - **💬 Conversación** (llamadas del servidor): lo que oyó y dijo quien llamó, en burbujas. Solo texto; se borra a los 30 días.
 - **Lista negra única:** lo bloqueado desde una llamada y lo de "Gestionar números" es la misma lista.
-- **Sello de compilación:** abajo del Dashboard sale la fecha y hora del APK y si las pantallas vienen del propio APK.
+- **Filtros:** los interruptores de bloqueo y el orden en que se decide cada llamada, en una sola pantalla.
+- **Modo día y noche:** en Ajustes, con opción automática que sigue al móvil.
+- **Inicio:** si todo está en orden, el modo activo y las últimas llamadas, con lo primero que dijo el spammer.
+- **Sello de compilación:** en Ajustes sale la fecha y hora del APK y si las pantallas vienen del propio APK.
 
 ---
 
@@ -152,7 +155,7 @@ Compilar (siempre con `build-fresh.sh`, que limpia las cachés) y copiar el APK 
 ./copy-apk.sh descripcion
 ```
 
-Instalar el APK **encima** de la app, sin desinstalar (desinstalar borra los permisos). Después, comprobar el sello abajo del Dashboard.
+Instalar el APK **encima** de la app, sin desinstalar (desinstalar borra los permisos). Después, comprobar el sello en Ajustes.
 
 ### Servidor — modos 2 y 3
 
@@ -194,8 +197,9 @@ Además, las voces de pago (Cartesia, ElevenLabs) y los créditos de Deepgram y 
 Call-Spam-IA-Bolcker/
 ├── android/app/src/main/java/…/SpamBlockerApp/   ← capa nativa: filtrado, Modo 1, notificaciones, desvío USSD
 ├── src/
-│   ├── screens/        ← pantallas (Dashboard, Historial, Conversación, Gestionar números…)
-│   ├── components/     ← hoja "Consultar"
+│   ├── screens/        ← pantallas (Inicio, Historial, Conversación, Filtros, Ajustes…)
+│   ├── components/     ← hoja "Consultar", países permitidos, interruptor
+│   ├── theme/          ← colores de día y noche
 │   ├── services/       ← BackendSyncService (API del servidor), SQLite, módulos nativos
 │   └── utils/          ← lógica pura con tests (historial, conversaciones, fuentes de "Consultar"…)
 ├── vps_backend/        ← servidor: manolo_ari.py, control_api.py, timers y sus tests

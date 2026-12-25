@@ -25,7 +25,7 @@ El número en forma canónica (`NumeroTelefono.canonico()` en Java, `normalizarN
 
 ## 3. Ajustes
 
-En la pantalla "Whitelist", guardados en SharedPreferences (`spam_blocker_settings`), que es lo que lee el filtro nativo:
+En la pantalla "Filtros", guardados en SharedPreferences (`spam_blocker_settings`), que es lo que lee el filtro nativo:
 
 | Clave | Valor | Por defecto |
 | --- | --- | --- |

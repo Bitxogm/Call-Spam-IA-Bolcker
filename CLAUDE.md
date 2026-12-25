@@ -27,7 +27,7 @@ Bloqueador de llamadas spam para Android con tres modos. El único audio que oye
 
 - **Activar, una vez desde la UI:** `CallForwardingService.configureForMode()` pide `CALL_PHONE` si falta → `CallForwardingModule` → `CallForwardingManager.enableForwarding()` → USSD vía `TelecomManager.placeCall()`.
 - **Por llamada:** el operador desvía a Zadarma y el teléfono no suena → Zadarma reenvía al VPS por SIP (panel web, fuera del repo) → `extensions.conf` `[from-zadarma]`: `Answer → Stasis(manolo-ari) → Hangup` → `manolo_ari.py` lee `current_mode.json`: FIXED reproduce `fixed_spam_message` y cuelga; AI pasa a Manolo.
-- **Cambiar de modo:** `AnswerHangupSettingsScreen` → `BackendSyncService.ts` → `POST /set_mode` en `control_api.py`.
+- **Cambiar de modo:** Inicio o "Respuesta al spam" → `CambioModo.ts` (app, USSD y servidor) → `BackendSyncService.ts` → `POST /set_mode` en `control_api.py`.
 - **Desactivar:** USSD `##67#`. Consultar estado: `*#67#`.
 
 ⚠️ **USSD con código 67 y el número sin prefijo de país.** El desvío incondicional estándar es `*21*` (`*67*` es en ocupado), pero `*67*` es el que funciona con el operador de Víctor: no cambiarlo sin probar en dispositivo.
@@ -48,12 +48,13 @@ Asterisk [from-zadarma]
 - **Plan B del Modo 3** (si cae TTS, Groq o Deepgram) y **healthcheck** cada 6 h con aviso por email: `.claude/rules/vps-backend.md`.
 - **Lista negra externa** (fase 1 en producción desde el 29/11/2026, la app aún no la usa). Recoge las denuncias recientes de TelefonoSpam; el ranking (`/top-spam`) devuelve 0 números desde el 05/12 (causa sin determinar) y es secundario. Los bloqueos se detectan y se respetan, nunca se evaden (ADR-002). `listas_externas.py` + `manolo-listas.timer` a diario, `listas.db`, `GET /blacklist`. Spec `docs/specs/lista-negra-externa.md`, ADR-001 en `docs/decisions.md`; endpoints y variables `LISTAS_*` en `.claude/rules/vps-backend.md`.
 - **"Consultar" del historial** (en producción desde el 06/12/2026): dato del Registro de Numeración de la CNMC (`numeracion.py` + `manolo-numeracion.timer`, `GET /consulta/<n>`, sin enviar el número a nadie) y enlaces a tellows, ListaSpam, spamcalls y Google en el navegador del usuario. Spec `docs/specs/consultar.md`.
-- **Extranjeros** (sin probar en dispositivo, 25/12/2026): interruptor en "Whitelist", apagado por defecto, que bloquea sin aviso a los que no están en contactos ni en un país permitido. En los modos 2 y 3 se bloquea **sin rechazar**: rechazar activa el desvío `*67*` y acabaría en Manolo. Orden de decisión en `FiltroLlamadas.java`. Spec `docs/specs/extranjeros.md`.
+- **Extranjeros** (sin probar en dispositivo, 25/12/2026): interruptor en "Filtros", apagado por defecto, que bloquea sin aviso a los que no están en contactos ni en un país permitido. En los modos 2 y 3 se bloquea **sin rechazar**: rechazar activa el desvío `*67*` y acabaría en Manolo. Orden de decisión en `FiltroLlamadas.java`. Spec `docs/specs/extranjeros.md`.
+- **Pantallas y tema día/noche** (sin probar en dispositivo, 25/12/2026): los colores solo se escriben en `src/theme/paleta.ts` (un test lo comprueba). `src/utils/ordenFiltros.ts` repite el orden de `FiltroLlamadas.decidir()`: si cambia uno, cambia el otro. Iconos: fuente en `datos-compartidos/fonts` (`@expo/vector-icons` saldría en blanco, `build-fresh.sh` no copia fuentes). Specs `docs/specs/ajustes-y-tema.md` e `inicio.md`.
 - **API de control:** `control_api.py` en `https://manolo.bitxodev.com` (Cloudflare → NPM → Flask en el bridge Docker). El 5000 **no** se abre a Internet. Endpoints, exposición y lección 4: `.claude/rules/vps-backend.md`.
-- ⚠️ **Problema conocido, LaLiga:** durante los partidos los operadores bloquean IPs de Cloudflare y el móvil no llega a la API (el Historial avisa "Servidor: sin respuesta en 5 s"). **Los cambios de modo tampoco llegan**, y fallan sin avisar. Se usa VPN esos días. Cloudflare se queda: oculta la IP del VPS y aplica el rate limit, también a las otras apps del dominio.
+- ⚠️ **Problema conocido, LaLiga:** durante los partidos los operadores bloquean IPs de Cloudflare y el móvil no llega a la API (el Historial avisa "Servidor: sin respuesta en 5 s"). **Los cambios de modo tampoco llegan**: la app lo avisa y hay que repetirlos. Se usa VPN esos días. Cloudflare se queda: oculta la IP del VPS y aplica el rate limit, también a las otras apps del dominio.
 - **Mensaje fijo:** `/usr/share/asterisk/sounds/es` y `lang='es'` explícito: `.claude/rules/vps-backend.md`.
 - **Legacy en disco, sin uso:** `manolo_agi.py` (el dialplan ya no lo referencia) y `whisper_server.py` (parado y deshabilitado; `manolo_ari.py` no lo menciona). Se conservan por si se recablean.
-- ⚠️ Degradación silenciosa de `BackendSyncService.ts` y el lío `ContactService.ts`/`ContactsService.ts`: `.claude/rules/services.md`.
+- ⚠️ Degradación silenciosa de `BackendSyncService.ts`: `.claude/rules/services.md`.
 
 **Configuración externa (fuera del repo; si se pierde, los Modos 2/3 dejan de funcionar):**
 
@@ -135,7 +136,7 @@ adb connect <ip>:<puerto-de-depuración>      # distinto del de emparejamiento
 
 Estado del desvío en el operador: marcar `*#67#` en el teclado del teléfono.
 
-⚠️ **Antes de probar, mirar el sello abajo del Dashboard:** debe llevar la hora del último `./build-fresh.sh` y decir "JS del APK". Si dice "JS de Metro/caché", las pantallas no son las del APK.
+⚠️ **Antes de probar, mirar el sello en Ajustes (engranaje de Inicio):** debe llevar la hora del último `./build-fresh.sh` y decir "JS del APK". Si dice "JS de Metro/caché", las pantallas no son las del APK.
 
 **Runbooks:** desplegar en el VPS → `docs/runbooks/despliegue-vps.md` · probar el plan B y el email → `docs/runbooks/pruebas-fallback.md` · contraseña de Gmail → `docs/runbooks/healthcheck-email.md` · rotar el token → `docs/runbooks/rotar-token.md`.
 
@@ -167,13 +168,12 @@ Estado del desvío en el operador: marcar `*#67#` en el teclado del teléfono.
 
 - [ ] **🔴 Panel de NPM (puerto 81) accesible desde Internet.** Afecta a todo el VPS: detalle y arreglo en `~/claude-config/projects/bitxodev-vps/CLAUDE.md`.
 - [ ] **Una sola llamada concurrente en `manolo_ari.py`.** Puerto UDP fijo (7000) + estado global: con dos llamadas simultáneas la segunda pisa a la primera. Es el bloqueante real para cualquier uso más allá del propio Víctor.
-- [ ] **Estado del Modo Radical leído de dos sitios.** `WhitelistScreen` usa `ContactsService.ts`; `DashboardScreen`, `ContactService.ts`. La fuente autoritativa para la capa nativa es SharedPreferences, y el Dashboard puede mostrar un estado que no es el que aplica el servicio. Unificar.
 
 ### Importante
 
 - [ ] **Residuos IVR on-device:** `IVRAudioPlayer.java` (referenciado en `CallAccessibilityService`) e `IVRMessageHelper.java` (en `CallStateReceiver`). Ya no reproducen nada porque el MP3 no se genera, pero compilan. Borrarlos exige limpiar esas 3 referencias primero.
 - [ ] **6 permisos residuales en `AndroidManifest.xml`:** `BIND_INCALL_SERVICE`, `BIND_TELECOM_CONNECTION_SERVICE`, `CONTROL_INCALL_EXPERIENCE`, `MODIFY_AUDIO_SETTINGS`, `MODIFY_PHONE_STATE`, `MODIFY_AUDIO_ROUTING`. Los services que los usaban (`SpamCallService`, `DialerActivity`, `InCallActivity`) ya no están en el manifest: los permisos asustan al usuario sin aportar nada.
-- [ ] **Cobertura de tests mínima.** Vitest (164 casos): historial, países, conversaciones, "Consultar", lista negra, `BackendSyncService`, permisos, logs, sello. `unittest` (285, con Flask): plan B, voces, personajes, healthcheck, lista externa, conversaciones, registro de la CNMC, topes de escucha. JUnit (47): orden de decisión del filtro, extranjeros, forma canónica de los números, prefijo 400, notificaciones, logs. Sin cobertura: el resto de la capa de llamadas (Java), parte de `manolo_ari.py` y `control_api.py`. JUnit/Robolectric sobre Expo es caro y no habría cazado ninguno de los fallos reales (lección 2, el deadlock ARI, el Modo 2 con Manolo), que salen en dispositivo: la regla 5 sigue siendo el gate.
+- [ ] **Cobertura de tests mínima.** Vitest (251 casos): Inicio, cambio de modo, tema, orden de los filtros, historial, países, conversaciones, "Consultar", lista negra, `BackendSyncService`, permisos, logs, sello. `unittest` (286, con Flask): plan B, voces, personajes, healthcheck, lista externa, conversaciones, registro de la CNMC, topes de escucha. JUnit (47): orden de decisión del filtro, extranjeros, forma canónica de los números, prefijo 400, notificaciones, logs. Sin cobertura: el resto de la capa de llamadas (Java), parte de `manolo_ari.py` y `control_api.py`. JUnit/Robolectric sobre Expo es caro y no habría cazado ninguno de los fallos reales (lección 2, el deadlock ARI, el Modo 2 con Manolo), que salen en dispositivo: la regla 5 sigue siendo el gate.
 - [ ] **Latencia por turno a medio instrumentar.** El TTS ya deja `TTS Cartesia: N ms` / `TTS Edge: N ms` en el log; STT, LLM y el total del turno siguen sin medirse.
 - [ ] **`scripts/check-secrets.sh` no es fiable como gate.** Marca como "posible secreto" el texto de este fichero que describe el problema, referencias a `process.env.EXPO_PUBLIC_*` y nombres de variable. Y falla con `/dev/tty: No such device or address` en entornos no interactivos, cayendo a modo advertencia sin bloquear.
 
@@ -189,10 +189,9 @@ En orden de prioridad; el detalle está en la sección 7.
 2. **Token fuera del APK (`EncryptedSharedPreferences`).** Campo en Ajustes donde se pega el token una vez, guardado cifrado vía módulo nativo: deja de estar en el APK y en el repo, y rotarlo no exige recompilar. Coste: un `TextInput`, dos métodos en Java y leerlo desde `BackendSyncService`.
 3. **Asignación dinámica de puertos UDP en `manolo_ari.py`.**
 4. **Medir latencia por turno** (audio → STT → LLM → TTS → primer RTP de vuelta).
-5. **Unificar `ContactService.ts` y `ContactsService.ts`.**
-6. **Limpiar residuos IVR** y después los 6 permisos del manifest.
-7. **Arreglar o retirar `scripts/check-secrets.sh`.**
-8. **Orden del flujo de verificación: que los contactos ganen a los premium.** En `FiltroLlamadas.decidir()` el orden real es blacklist → oculto/privado → prefijos premium y call center → contactos → prefijo 400 → extranjeros → Modo Radical, así que un contacto con un 900 se bloquea. La pantalla "Flujo de Verificación" (`WhitelistScreen`) dibuja otro orden. Mover los premium detrás de contactos y corregir la pantalla; toca el núcleo de decisión de spam, así que prueba en dispositivo.
+5. **Limpiar residuos IVR** y después los 6 permisos del manifest.
+6. **Arreglar o retirar `scripts/check-secrets.sh`.**
+7. **Orden del flujo de verificación: que los contactos ganen a los premium.** En `FiltroLlamadas.decidir()` el orden real es blacklist → oculto/privado → prefijos premium y call center → contactos → prefijo 400 → extranjeros → Modo Radical, así que un contacto con un 900 se bloquea. Mover los premium detrás de contactos, también en `ordenFiltros.ts`; toca el núcleo de decisión de spam, así que prueba en dispositivo.
 
 ### Pendiente de revisar
 

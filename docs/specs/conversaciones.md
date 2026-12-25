@@ -239,7 +239,7 @@ Una llamada en Modo 2 no guarda turnos. La ruta (sección 4) la reconoce por el 
 ## Prueba manual
 
 1. Desplegar `manolo_ari.py` y `control_api.py` y añadir `CONVERSACIONES_DIAS=30` al `.env`.
-2. Hacer las cuatro llamadas de prueba de la sección 7 y abrir cada una en la app (comprobar antes el sello del Dashboard).
+2. Hacer las cuatro llamadas de prueba de la sección 7 y abrir cada una en la app (comprobar antes el sello en Ajustes).
 3. En el VPS:
    - `ls /root/ai_bridge/conversaciones/`;
    - en `journalctl -u manolo_ari`, el saludo, la despedida y lo del llamante con su texto;

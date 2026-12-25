@@ -356,5 +356,5 @@ nunca bloquear → lista negra manual → oculto → premium → contactos → L
 
 **Fase 2:**
 
-1. Sincronizar en la app, comprobar el sello del Dashboard ("JS del APK") y ver los "📡 Fuente externa".
+1. Sincronizar en la app, comprobar el sello en Ajustes ("JS del APK") y ver los "📡 Fuente externa".
 2. Llamadas de prueba del Pixel: como número externo, como contacto y después de quitarlo.
